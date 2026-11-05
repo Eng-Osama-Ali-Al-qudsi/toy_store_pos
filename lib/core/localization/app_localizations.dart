@@ -166,6 +166,73 @@ class AppLocalizations {
   String get walletActivated => _tr('تم تفعيل المحفظة', 'Wallet activated');
   String get activeWallet => _tr('نشطة', 'Active');
   String get inactiveWallet => _tr('معطلة', 'Inactive');
+
+  // ===== الموردين =====
+  String get suppliers => _tr('الموردين', 'Suppliers');
+  String get supplier => _tr('مورد', 'Supplier');
+  String get supplierName => _tr('اسم المورد', 'Supplier Name');
+  String get addSupplier => _tr('إضافة مورد', 'Add Supplier');
+  String get editSupplier => _tr('تعديل مورد', 'Edit Supplier');
+  String get deleteSupplier => _tr('حذف مورد', 'Delete Supplier');
+  String get company => _tr('الشركة', 'Company');
+  String get companyName => _tr('اسم الشركة', 'Company Name');
+  String get supplierPhone => _tr('رقم الهاتف', 'Phone');
+  String get supplierEmail => _tr('البريد الإلكتروني', 'Email');
+  String get supplierAddress => _tr('العنوان', 'Address');
+  String get openingBalance => _tr('رصيد افتتاحي', 'Opening Balance');
+  String get openingBalanceHint => _tr('أدخل المبلغ إذا كان لديه دين سابق', 'Enter amount if there is previous debt');
+  String get supplierBalance => _tr('الرصيد المتبقي', 'Remaining Balance');
+  String get supplierDebt => _tr('دين المورد', 'Supplier Debt');
+  String get totalDebt => _tr('إجمالي الديون', 'Total Debt');
+  String get totalPaid => _tr('إجمالي المسدد', 'Total Paid');
+  String get paid => _tr('المسدد', 'Paid');
+  String get payments => _tr('المدفوعات', 'Payments');
+  String get paymentHistory => _tr('سجل المدفوعات', 'Payment History');
+  String get addPayment => _tr('سداد دفعة', 'Add Payment');
+  String get recordPayment => _tr('تسجيل الدفعة', 'Record Payment');
+  String get cashPayment => _tr('دفعة نقدية', 'Cash Payment');
+  String get walletPayment => _tr('دفعة من محفظة', 'Wallet Payment');
+  String get paymentRecorded => _tr('تم تسجيل الدفعة بنجاح', 'Payment recorded successfully');
+  String get paymentFailed => _tr('فشل تسجيل الدفعة', 'Failed to record payment');
+  String get noPayments => _tr('لا توجد مدفوعات', 'No payments');
+  String get noSuppliers => _tr('لا يوجد موردين', 'No suppliers');
+  String get supplierSaved => _tr('تم حفظ المورد', 'Supplier saved');
+  String get supplierSaveFailed => _tr('فشل حفظ المورد', 'Failed to save supplier');
+  String get searchSupplier => _tr('بحث عن مورد...', 'Search supplier...');
+
+  // ===== المشتريات =====
+  String get purchases => _tr('المشتريات', 'Purchases');
+  String get purchase => _tr('شراء', 'Purchase');
+  String get purchaseOrder => _tr('أمر شراء', 'Purchase Order');
+  String get newPurchase => _tr('أمر شراء جديد', 'New Purchase Order');
+  String get purchaseNumber => _tr('رقم أمر الشراء', 'Purchase Number');
+  String get orderDate => _tr('تاريخ الطلب', 'Order Date');
+  String get expectedDelivery => _tr('الاستلام المتوقع', 'Expected Delivery');
+  String get actualDelivery => _tr('الاستلام الفعلي', 'Actual Delivery');
+  String get paymentType => _tr('نوع الدفع', 'Payment Type');
+  String get credit => _tr('آجل', 'Credit');
+  String get sendToSupplier => _tr('إرسال للتاجر', 'Send to Supplier');
+  String get receiveOrder => _tr('استلام أمر الشراء', 'Receive Order');
+  String get cancelOrder => _tr('إلغاء الأمر', 'Cancel Order');
+  String get changeStatus => _tr('تغيير الحالة', 'Change Status');
+  String get statusUpdated => _tr('تم تحديث الحالة', 'Status updated');
+  String get orderNotFound => _tr('أمر الشراء غير موجود', 'Order not found');
+  String get orderCreated => _tr('تم إنشاء أمر الشراء', 'Purchase order created');
+  String get orderCreationFailed => _tr('فشل إنشاء أمر الشراء', 'Failed to create order');
+  String get saveOrder => _tr('حفظ أمر الشراء', 'Save Order');
+  String get noPurchases => _tr('لا توجد مشتريات', 'No purchases');
+  String get noProductsAdded => _tr('لم تتم إضافة منتجات', 'No products added');
+  String get addProducts => _tr('أضف منتجات', 'Add products');
+  String get selectSupplier => _tr('اختر المورد', 'Select supplier');
+
+  // ===== حالات أمر الشراء =====
+  String get draft => _tr('مسودة', 'Draft');
+  String get sent => _tr('مرسل للتاجر', 'Sent');
+  String get received => _tr('تم الاستلام', 'Received');
+  String get canceled => _tr('ملغى', 'Canceled');
+  String get all => _tr('الكل', 'All');
+  String get send => _tr('إرسال', 'Send');
+  String get receive => _tr('استلام', 'Receive');
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

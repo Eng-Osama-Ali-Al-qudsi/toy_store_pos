@@ -33,7 +33,8 @@ class DatabaseConstants {
   static const String tableAuditLogs = 'audit_logs';
   static const String tableNotifications = 'notifications';
   static const String tableSyncQueue = 'sync_queue';
-
+  static const String tableSupplierPayments = 'supplier_payments';
   // ✅ جدول جديد
   static const String tableBusinessDays = 'business_days';
+
 }

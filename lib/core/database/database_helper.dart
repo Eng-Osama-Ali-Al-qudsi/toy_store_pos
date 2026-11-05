@@ -11,7 +11,7 @@ class DatabaseHelper {
   static final DatabaseHelper instance = DatabaseHelper._privateConstructor();
 
   static Database? _database;
-  static const int _dbVersion = 2; // ✅ تحديث الإصدار
+  static const int _dbVersion = 4;
 
   Future<Database> get database async {
     if (_database != null) return _database!;
@@ -36,16 +36,13 @@ class DatabaseHelper {
     await db.execute('PRAGMA foreign_keys = ON');
   }
 
-  // ✅ دالة الترقية
   Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
     if (oldVersion < 2) {
-      // إضافة business_date للجداول المالية
       await db.execute('ALTER TABLE cashbox_transactions ADD COLUMN business_date TEXT');
       await db.execute('ALTER TABLE expenses ADD COLUMN business_date TEXT');
       await db.execute('ALTER TABLE sales ADD COLUMN business_date TEXT');
       await db.execute('ALTER TABLE wallet_transactions ADD COLUMN business_date TEXT');
 
-      // إنشاء جدول business_days
       await db.execute('''
         CREATE TABLE ${DatabaseConstants.tableBusinessDays} (
           id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -63,11 +60,78 @@ class DatabaseHelper {
         )
       ''');
 
-      // تعبئة business_date للبيانات القديمة
       await db.rawUpdate('UPDATE cashbox_transactions SET business_date = substr(created_at, 1, 10) WHERE business_date IS NULL');
       await db.rawUpdate('UPDATE expenses SET business_date = substr(expense_date, 1, 10) WHERE business_date IS NULL');
       await db.rawUpdate('UPDATE sales SET business_date = substr(sale_date, 1, 10) WHERE business_date IS NULL');
       await db.rawUpdate('UPDATE wallet_transactions SET business_date = substr(created_at, 1, 10) WHERE business_date IS NULL');
+    }
+
+    if (oldVersion < 3) {
+      await db.execute('''
+        CREATE TABLE ${DatabaseConstants.tableSupplierPayments} (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          uuid TEXT UNIQUE NOT NULL,
+          supplier_id INTEGER NOT NULL,
+          purchase_id INTEGER,
+          amount REAL NOT NULL,
+          payment_method TEXT NOT NULL CHECK (payment_method IN ('cash', 'wallet')),
+          wallet_id INTEGER,
+          notes TEXT,
+          business_date TEXT,
+          created_by INTEGER NOT NULL,
+          created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+          sync_status TEXT DEFAULT 'pending',
+          FOREIGN KEY (supplier_id) REFERENCES ${DatabaseConstants.tableSuppliers}(id),
+          FOREIGN KEY (purchase_id) REFERENCES ${DatabaseConstants.tablePurchases}(id),
+          FOREIGN KEY (wallet_id) REFERENCES ${DatabaseConstants.tableWallets}(id)
+        )
+      ''');
+
+      await db.execute('ALTER TABLE suppliers ADD COLUMN total_paid REAL DEFAULT 0');
+      await db.execute('ALTER TABLE suppliers ADD COLUMN balance REAL DEFAULT 0');
+      await db.execute('ALTER TABLE suppliers ADD COLUMN opening_balance REAL DEFAULT 0');
+      await db.execute('ALTER TABLE suppliers ADD COLUMN payment_method TEXT DEFAULT \'cash\'');
+      await db.execute('ALTER TABLE suppliers ADD COLUMN wallet_id INTEGER');
+
+      await db.rawUpdate('UPDATE suppliers SET balance = total_debt WHERE balance IS NULL OR balance = 0');
+    }
+
+    if (oldVersion < 4) {
+      // ✅ إضافة أعمدة جدول المشتريات
+      try {
+        await db.execute('ALTER TABLE purchases ADD COLUMN status TEXT DEFAULT \'received\'');
+      } catch (e) {}
+      try {
+        await db.execute('ALTER TABLE purchases ADD COLUMN expected_delivery_date DATETIME');
+      } catch (e) {}
+      try {
+        await db.execute('ALTER TABLE purchases ADD COLUMN sent_at DATETIME');
+      } catch (e) {}
+      try {
+        await db.execute('ALTER TABLE purchases ADD COLUMN received_at DATETIME');
+      } catch (e) {}
+      try {
+        await db.execute('ALTER TABLE purchases ADD COLUMN canceled_at DATETIME');
+      } catch (e) {}
+      try {
+        await db.execute('ALTER TABLE purchases ADD COLUMN cancel_reason TEXT');
+      } catch (e) {}
+      try {
+        await db.execute('ALTER TABLE purchases ADD COLUMN payment_type TEXT DEFAULT \'credit\'');
+      } catch (e) {}
+      try {
+        await db.execute('ALTER TABLE purchases ADD COLUMN business_date TEXT');
+      } catch (e) {}
+
+      try {
+        await db.rawUpdate('UPDATE purchases SET business_date = substr(purchase_date, 1, 10) WHERE business_date IS NULL');
+      } catch (e) {}
+      try {
+        await db.rawUpdate('UPDATE purchases SET payment_type = \'credit\' WHERE payment_type IS NULL');
+      } catch (e) {}
+      try {
+        await db.rawUpdate('UPDATE purchases SET status = \'received\' WHERE status IS NULL');
+      } catch (e) {}
     }
   }
 
@@ -104,11 +168,10 @@ class DatabaseHelper {
     await _createNotificationsTable(db);
     await _createSyncQueueTable(db);
     await _createBusinessDaysTable(db);
+    await _createSupplierPaymentsTable(db);
 
     await _insertDefaultData(db);
   }
-
-  // ===== الجداول =====
 
   Future<void> _createUsersTable(Database db) async {
     await db.execute('''
@@ -230,6 +293,11 @@ class DatabaseHelper {
         company_name TEXT,
         total_purchases REAL DEFAULT 0,
         total_debt REAL DEFAULT 0,
+        total_paid REAL DEFAULT 0,
+        balance REAL DEFAULT 0,
+        opening_balance REAL DEFAULT 0,
+        payment_method TEXT DEFAULT 'cash',
+        wallet_id INTEGER,
         is_active INTEGER DEFAULT 1,
         branch_id INTEGER,
         created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
@@ -416,6 +484,7 @@ class DatabaseHelper {
     ''');
   }
 
+  // ✅ جدول المشتريات - محدث
   Future<void> _createPurchasesTable(Database db) async {
     await db.execute('''
       CREATE TABLE ${DatabaseConstants.tablePurchases} (
@@ -423,14 +492,22 @@ class DatabaseHelper {
         uuid TEXT UNIQUE NOT NULL,
         purchase_number TEXT UNIQUE NOT NULL,
         purchase_date DATETIME NOT NULL,
+        expected_delivery_date DATETIME,
         supplier_id INTEGER,
         total_amount REAL NOT NULL DEFAULT 0,
         paid_amount REAL DEFAULT 0,
         remaining_amount REAL DEFAULT 0,
         payment_method TEXT DEFAULT 'cash',
+        payment_type TEXT DEFAULT 'credit',
         payment_status TEXT DEFAULT 'paid',
+        status TEXT DEFAULT 'draft',
+        sent_at DATETIME,
+        received_at DATETIME,
+        canceled_at DATETIME,
+        cancel_reason TEXT,
         wallet_id INTEGER,
         notes TEXT,
+        business_date TEXT,
         branch_id INTEGER,
         created_by INTEGER NOT NULL,
         created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
@@ -713,7 +790,6 @@ class DatabaseHelper {
     ''');
   }
 
-  // ✅ جدول الأيام المحاسبية
   Future<void> _createBusinessDaysTable(Database db) async {
     await db.execute('''
       CREATE TABLE ${DatabaseConstants.tableBusinessDays} (
@@ -729,6 +805,28 @@ class DatabaseHelper {
         closed_at DATETIME,
         created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
         sync_status TEXT DEFAULT 'pending'
+      )
+    ''');
+  }
+
+  Future<void> _createSupplierPaymentsTable(Database db) async {
+    await db.execute('''
+      CREATE TABLE ${DatabaseConstants.tableSupplierPayments} (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        uuid TEXT UNIQUE NOT NULL,
+        supplier_id INTEGER NOT NULL,
+        purchase_id INTEGER,
+        amount REAL NOT NULL,
+        payment_method TEXT NOT NULL CHECK (payment_method IN ('cash', 'wallet')),
+        wallet_id INTEGER,
+        notes TEXT,
+        business_date TEXT,
+        created_by INTEGER NOT NULL,
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        sync_status TEXT DEFAULT 'pending',
+        FOREIGN KEY (supplier_id) REFERENCES ${DatabaseConstants.tableSuppliers}(id),
+        FOREIGN KEY (purchase_id) REFERENCES ${DatabaseConstants.tablePurchases}(id),
+        FOREIGN KEY (wallet_id) REFERENCES ${DatabaseConstants.tableWallets}(id)
       )
     ''');
   }
@@ -782,7 +880,6 @@ class DatabaseHelper {
     }
   }
 
-  // دوال مساعدة
   Future<int> insert(String table, Map<String, dynamic> data) async {
     final db = await database;
     return await db.insert(table, data);

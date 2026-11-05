@@ -8,6 +8,11 @@ class SupplierModel {
   final String? companyName;
   final double totalPurchases;
   final double totalDebt;
+  final double totalPaid;
+  final double balance;
+  final double openingBalance;
+  final String paymentMethod;
+  final int? walletId;
   final bool isActive;
   final int? branchId;
   final DateTime? createdAt;
@@ -24,6 +29,11 @@ class SupplierModel {
     this.companyName,
     this.totalPurchases = 0,
     this.totalDebt = 0,
+    this.totalPaid = 0,
+    this.balance = 0,
+    this.openingBalance = 0,
+    this.paymentMethod = 'cash',
+    this.walletId,
     this.isActive = true,
     this.branchId,
     this.createdAt,
@@ -42,6 +52,11 @@ class SupplierModel {
       companyName: map['company_name'] as String?,
       totalPurchases: (map['total_purchases'] as num?)?.toDouble() ?? 0,
       totalDebt: (map['total_debt'] as num?)?.toDouble() ?? 0,
+      totalPaid: (map['total_paid'] as num?)?.toDouble() ?? 0,
+      balance: (map['balance'] as num?)?.toDouble() ?? 0,
+      openingBalance: (map['opening_balance'] as num?)?.toDouble() ?? 0,
+      paymentMethod: map['payment_method'] as String? ?? 'cash',
+      walletId: map['wallet_id'] as int?,
       isActive: (map['is_active'] as int? ?? 1) == 1,
       branchId: map['branch_id'] as int?,
       createdAt: map['created_at'] != null ? DateTime.tryParse(map['created_at'] as String) : null,
@@ -61,6 +76,11 @@ class SupplierModel {
       'company_name': companyName,
       'total_purchases': totalPurchases,
       'total_debt': totalDebt,
+      'total_paid': totalPaid,
+      'balance': balance,
+      'opening_balance': openingBalance,
+      'payment_method': paymentMethod,
+      'wallet_id': walletId,
       'is_active': isActive ? 1 : 0,
       'branch_id': branchId,
       'created_at': createdAt?.toIso8601String(),
@@ -85,6 +105,11 @@ class SupplierModel {
     String? companyName,
     double? totalPurchases,
     double? totalDebt,
+    double? totalPaid,
+    double? balance,
+    double? openingBalance,
+    String? paymentMethod,
+    int? walletId,
     bool? isActive,
     int? branchId,
     DateTime? createdAt,
@@ -101,6 +126,11 @@ class SupplierModel {
       companyName: companyName ?? this.companyName,
       totalPurchases: totalPurchases ?? this.totalPurchases,
       totalDebt: totalDebt ?? this.totalDebt,
+      totalPaid: totalPaid ?? this.totalPaid,
+      balance: balance ?? this.balance,
+      openingBalance: openingBalance ?? this.openingBalance,
+      paymentMethod: paymentMethod ?? this.paymentMethod,
+      walletId: walletId ?? this.walletId,
       isActive: isActive ?? this.isActive,
       branchId: branchId ?? this.branchId,
       createdAt: createdAt ?? this.createdAt,

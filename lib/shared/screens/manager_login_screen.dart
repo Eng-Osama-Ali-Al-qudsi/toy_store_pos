@@ -42,6 +42,7 @@ class _ManagerLoginScreenState extends State<ManagerLoginScreen> {
               builder: (_) => ManagerDashboardScreen(user: result.user!),
             ),
           );
+          return;
         } else {
           _showMessage(_tr('هذا الحساب ليس حساب مدير', 'This account is not a manager account'));
         }
@@ -49,7 +50,9 @@ class _ManagerLoginScreenState extends State<ManagerLoginScreen> {
         _showMessage(result.message ?? _tr('فشل تسجيل الدخول', 'Login failed'));
       }
 
-      setState(() => _isLoading = false);
+      if (mounted) {
+        setState(() => _isLoading = false);
+      }
     }
   }
 

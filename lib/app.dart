@@ -1,54 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import 'core/constants/app_colors.dart';
 import 'core/theme/theme_provider.dart';
 import 'core/localization/locale_provider.dart';
 import 'core/localization/app_localizations.dart';
-import 'core/services/business_day_service.dart';
 import 'shared/screens/splash_screen.dart';
 
-void main() {
-  WidgetsFlutterBinding.ensureInitialized();
-  runApp(
-    MultiProvider(
-      providers: [
-        ChangeNotifierProvider(create: (_) => ThemeProvider()),
-        ChangeNotifierProvider(create: (_) => LocaleProvider()),
-      ],
-      child: const ToyStoreApp(),
-    ),
-  );
-}
-
-class ToyStoreApp extends StatefulWidget {
+class ToyStoreApp extends StatelessWidget {
   const ToyStoreApp({super.key});
-
-  @override
-  State<ToyStoreApp> createState() => _ToyStoreAppState();
-}
-
-class _ToyStoreAppState extends State<ToyStoreApp> with WidgetsBindingObserver {
-  final BusinessDayService _businessDayService = BusinessDayService.instance;
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addObserver(this);
-  }
-
-  @override
-  void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    super.dispose();
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) {
-      _businessDayService.ensureBusinessDay();
-    }
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -73,9 +34,16 @@ class _ToyStoreAppState extends State<ToyStoreApp> with WidgetsBindingObserver {
     );
   }
 
+  // ===== Light Theme =====
   ThemeData _buildLightTheme() {
     return ThemeData(
       useMaterial3: true,
+      fontFamily: 'Cairo',
+
+      // ✅ خط Cairo لجميع النصوص
+      textTheme: GoogleFonts.cairoTextTheme(ThemeData.light().textTheme),
+      primaryTextTheme: GoogleFonts.cairoTextTheme(ThemeData.light().primaryTextTheme),
+
       colorScheme: const ColorScheme.light(
         primary: AppColors.primary,
         secondary: AppColors.secondary,
@@ -84,17 +52,21 @@ class _ToyStoreAppState extends State<ToyStoreApp> with WidgetsBindingObserver {
         error: AppColors.error,
       ),
       scaffoldBackgroundColor: AppColors.background,
-      appBarTheme: const AppBarTheme(
+
+      // AppBar
+      appBarTheme: AppBarTheme(
         backgroundColor: AppColors.primary,
         foregroundColor: Colors.white,
         elevation: 0,
         centerTitle: true,
-        titleTextStyle: TextStyle(
+        titleTextStyle: GoogleFonts.cairo(
           fontSize: 18,
           fontWeight: FontWeight.bold,
           color: Colors.white,
         ),
       ),
+
+      // ElevatedButton
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
           backgroundColor: AppColors.primary,
@@ -103,12 +75,14 @@ class _ToyStoreAppState extends State<ToyStoreApp> with WidgetsBindingObserver {
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
           ),
-          textStyle: const TextStyle(
+          textStyle: GoogleFonts.cairo(
             fontSize: 16,
             fontWeight: FontWeight.bold,
           ),
         ),
       ),
+
+      // Input Fields
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: Colors.grey.shade50,
@@ -125,9 +99,11 @@ class _ToyStoreAppState extends State<ToyStoreApp> with WidgetsBindingObserver {
           borderSide: const BorderSide(color: AppColors.primary, width: 2),
         ),
         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-        labelStyle: const TextStyle(color: AppColors.textPrimary),
-        hintStyle: TextStyle(color: Colors.grey.shade500),
+        labelStyle: GoogleFonts.cairo(color: AppColors.textPrimary),
+        hintStyle: GoogleFonts.cairo(color: Colors.grey.shade500),
       ),
+
+      // Card
       cardTheme: CardThemeData(
         elevation: 2,
         shape: RoundedRectangleBorder(
@@ -135,19 +111,109 @@ class _ToyStoreAppState extends State<ToyStoreApp> with WidgetsBindingObserver {
         ),
         color: Colors.white,
       ),
-      bottomNavigationBarTheme: const BottomNavigationBarThemeData(
+
+      // Bottom Navigation
+      bottomNavigationBarTheme: BottomNavigationBarThemeData(
         backgroundColor: Colors.white,
         selectedItemColor: AppColors.primary,
         unselectedItemColor: Colors.grey,
         type: BottomNavigationBarType.fixed,
         elevation: 8,
+        selectedLabelStyle: GoogleFonts.cairo(
+          fontSize: 12,
+          fontWeight: FontWeight.bold,
+        ),
+        unselectedLabelStyle: GoogleFonts.cairo(fontSize: 12),
+      ),
+
+      // Dialog
+      dialogTheme: DialogThemeData(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+        ),
+        titleTextStyle: GoogleFonts.cairo(
+          fontSize: 18,
+          fontWeight: FontWeight.bold,
+          color: AppColors.textPrimary,
+        ),
+        contentTextStyle: GoogleFonts.cairo(
+          fontSize: 14,
+          color: AppColors.textPrimary,
+        ),
+      ),
+
+      // SnackBar
+      snackBarTheme: SnackBarThemeData(
+        behavior: SnackBarBehavior.floating,
+        contentTextStyle: GoogleFonts.cairo(color: Colors.white),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+        ),
+      ),
+
+      // Text Button
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(
+          textStyle: GoogleFonts.cairo(fontWeight: FontWeight.bold),
+        ),
+      ),
+
+      // Outlined Button
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          textStyle: GoogleFonts.cairo(fontWeight: FontWeight.bold),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+        ),
+      ),
+
+      // Floating Action Button
+      floatingActionButtonTheme: FloatingActionButtonThemeData(
+        backgroundColor: AppColors.primary,
+        foregroundColor: Colors.white,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+        ),
+      ),
+
+      // Chip
+      chipTheme: ChipThemeData(
+        labelStyle: GoogleFonts.cairo(fontSize: 12),
+        secondaryLabelStyle: GoogleFonts.cairo(fontSize: 12),
+      ),
+
+      // ListTile
+      listTileTheme: ListTileThemeData(
+        titleTextStyle: GoogleFonts.cairo(
+          fontSize: 14,
+          fontWeight: FontWeight.w600,
+          color: AppColors.textPrimary,
+        ),
+        subtitleTextStyle: GoogleFonts.cairo(
+          fontSize: 12,
+          color: AppColors.textSecondary,
+        ),
+      ),
+
+      // Divider
+      dividerTheme: const DividerThemeData(
+        color: Color(0xFFE0E0E0),
+        thickness: 1,
       ),
     );
   }
 
+  // ===== Dark Theme =====
   ThemeData _buildDarkTheme() {
     return ThemeData(
       useMaterial3: true,
+      fontFamily: 'Cairo',
+
+      // ✅ خط Cairo لجميع النصوص
+      textTheme: GoogleFonts.cairoTextTheme(ThemeData.dark().textTheme),
+      primaryTextTheme: GoogleFonts.cairoTextTheme(ThemeData.dark().primaryTextTheme),
+
       colorScheme: const ColorScheme.dark(
         primary: AppColors.primaryLight,
         secondary: AppColors.secondaryLight,
@@ -156,17 +222,21 @@ class _ToyStoreAppState extends State<ToyStoreApp> with WidgetsBindingObserver {
         error: Color(0xFFEF5350),
       ),
       scaffoldBackgroundColor: const Color(0xFF121212),
-      appBarTheme: const AppBarTheme(
-        backgroundColor: Color(0xFF1E1E1E),
+
+      // AppBar
+      appBarTheme: AppBarTheme(
+        backgroundColor: const Color(0xFF1E1E1E),
         foregroundColor: Colors.white,
         elevation: 0,
         centerTitle: true,
-        titleTextStyle: TextStyle(
+        titleTextStyle: GoogleFonts.cairo(
           fontSize: 18,
           fontWeight: FontWeight.bold,
           color: Colors.white,
         ),
       ),
+
+      // ElevatedButton
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
           backgroundColor: AppColors.primaryLight,
@@ -175,12 +245,14 @@ class _ToyStoreAppState extends State<ToyStoreApp> with WidgetsBindingObserver {
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
           ),
-          textStyle: const TextStyle(
+          textStyle: GoogleFonts.cairo(
             fontSize: 16,
             fontWeight: FontWeight.bold,
           ),
         ),
       ),
+
+      // Input Fields
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: const Color(0xFF2A2A2A),
@@ -197,9 +269,11 @@ class _ToyStoreAppState extends State<ToyStoreApp> with WidgetsBindingObserver {
           borderSide: const BorderSide(color: AppColors.primaryLight, width: 2),
         ),
         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-        labelStyle: const TextStyle(color: Colors.white70),
-        hintStyle: TextStyle(color: Colors.grey.shade500),
+        labelStyle: GoogleFonts.cairo(color: Colors.white70),
+        hintStyle: GoogleFonts.cairo(color: Colors.grey.shade500),
       ),
+
+      // Card
       cardTheme: CardThemeData(
         elevation: 2,
         shape: RoundedRectangleBorder(
@@ -207,12 +281,96 @@ class _ToyStoreAppState extends State<ToyStoreApp> with WidgetsBindingObserver {
         ),
         color: const Color(0xFF1E1E1E),
       ),
-      bottomNavigationBarTheme: const BottomNavigationBarThemeData(
-        backgroundColor: Color(0xFF1E1E1E),
+
+      // Bottom Navigation
+      bottomNavigationBarTheme: BottomNavigationBarThemeData(
+        backgroundColor: const Color(0xFF1E1E1E),
         selectedItemColor: AppColors.primaryLight,
         unselectedItemColor: Colors.grey,
         type: BottomNavigationBarType.fixed,
         elevation: 8,
+        selectedLabelStyle: GoogleFonts.cairo(
+          fontSize: 12,
+          fontWeight: FontWeight.bold,
+        ),
+        unselectedLabelStyle: GoogleFonts.cairo(fontSize: 12),
+      ),
+
+      // Dialog
+      dialogTheme: DialogThemeData(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+        ),
+        backgroundColor: const Color(0xFF1E1E1E),
+        titleTextStyle: GoogleFonts.cairo(
+          fontSize: 18,
+          fontWeight: FontWeight.bold,
+          color: Colors.white,
+        ),
+        contentTextStyle: GoogleFonts.cairo(
+          fontSize: 14,
+          color: Colors.white70,
+        ),
+      ),
+
+      // SnackBar
+      snackBarTheme: SnackBarThemeData(
+        behavior: SnackBarBehavior.floating,
+        contentTextStyle: GoogleFonts.cairo(color: Colors.white),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+        ),
+      ),
+
+      // Text Button
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(
+          textStyle: GoogleFonts.cairo(fontWeight: FontWeight.bold),
+        ),
+      ),
+
+      // Outlined Button
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          textStyle: GoogleFonts.cairo(fontWeight: FontWeight.bold),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+        ),
+      ),
+
+      // Floating Action Button
+      floatingActionButtonTheme: FloatingActionButtonThemeData(
+        backgroundColor: AppColors.primaryLight,
+        foregroundColor: Colors.white,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+        ),
+      ),
+
+      // Chip
+      chipTheme: ChipThemeData(
+        labelStyle: GoogleFonts.cairo(fontSize: 12),
+        secondaryLabelStyle: GoogleFonts.cairo(fontSize: 12),
+      ),
+
+      // ListTile
+      listTileTheme: ListTileThemeData(
+        titleTextStyle: GoogleFonts.cairo(
+          fontSize: 14,
+          fontWeight: FontWeight.w600,
+          color: Colors.white,
+        ),
+        subtitleTextStyle: GoogleFonts.cairo(
+          fontSize: 12,
+          color: Colors.white70,
+        ),
+      ),
+
+      // Divider
+      dividerTheme: const DividerThemeData(
+        color: Color(0xFF3A3A3A),
+        thickness: 1,
       ),
     );
   }

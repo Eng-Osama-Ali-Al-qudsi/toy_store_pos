@@ -33,22 +33,27 @@ class _CashboxScreenState extends State<CashboxScreen> {
   }
 
   Future<void> _loadData() async {
-    setState(() => _isLoading = true);
-    final balance = await _cashboxRepository.getCurrentBalance();
-    final deposits = await _cashboxRepository.getTotalDeposits();
-    final withdrawals = await _cashboxRepository.getTotalWithdrawals();
-    final transactions = await _cashboxRepository.getTransactions(limit: 100);
+    if (mounted) setState(() => _isLoading = true);
+    try {
+      final balance = await _cashboxRepository.getCurrentBalance();
+      final deposits = await _cashboxRepository.getTotalDeposits();
+      final withdrawals = await _cashboxRepository.getTotalWithdrawals();
+      final transactions = await _cashboxRepository.getTransactions(limit: 100);
 
-    setState(() {
-      _currentBalance = balance;
-      _totalDeposits = deposits;
-      _totalWithdrawals = withdrawals;
-      _transactions = transactions;
-      _isLoading = false;
-    });
+      if (mounted) {
+        setState(() {
+          _currentBalance = balance;
+          _totalDeposits = deposits;
+          _totalWithdrawals = withdrawals;
+          _transactions = transactions;
+          _isLoading = false;
+        });
+      }
+    } catch (e) {
+      if (mounted) setState(() => _isLoading = false);
+    }
   }
 
-  // ✅ فتح تفاصيل العملية
   void _showTransactionDetails(Map<String, dynamic> transaction) {
     final colorScheme = Theme.of(context).colorScheme;
     final type = transaction['transaction_type'] as String? ?? '';
@@ -96,7 +101,7 @@ class _CashboxScreenState extends State<CashboxScreen> {
       builder: (dialogContext) => Dialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
         child: Container(
-          padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + MediaQuery.of(context).padding.bottom),
+          padding: const EdgeInsets.all(24),
           constraints: const BoxConstraints(maxWidth: 400),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -117,20 +122,10 @@ class _CashboxScreenState extends State<CashboxScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          typeLabel,
-                          style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.bold,
-                            color: typeColor,
-                          ),
-                        ),
+                        Text(typeLabel, style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: typeColor)),
                         Text(
                           '${createdAt.day}/${createdAt.month}/${createdAt.year} ${createdAt.hour}:${createdAt.minute.toString().padLeft(2, '0')}',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: colorScheme.onSurfaceVariant,
-                          ),
+                          style: TextStyle(fontSize: 12, color: colorScheme.onSurfaceVariant),
                         ),
                       ],
                     ),
@@ -154,11 +149,7 @@ class _CashboxScreenState extends State<CashboxScreen> {
                     const SizedBox(height: 8),
                     Text(
                       '${isDeposit ? '+' : '-'}${transaction['amount']}',
-                      style: TextStyle(
-                        fontSize: 32,
-                        fontWeight: FontWeight.bold,
-                        color: typeColor,
-                      ),
+                      style: TextStyle(fontSize: 32, fontWeight: FontWeight.bold, color: typeColor),
                     ),
                   ],
                 ),
@@ -170,8 +161,6 @@ class _CashboxScreenState extends State<CashboxScreen> {
               _buildDetailRow(dialogContext, _tr('السبب', 'Reason'), transaction['reason'] as String? ?? _tr('غير محدد', 'N/A'), null),
               _buildDetailRow(dialogContext, _tr('الرصيد قبل', 'Balance Before'), '${transaction['balance_before']}', null),
               _buildDetailRow(dialogContext, _tr('الرصيد بعد', 'Balance After'), '${transaction['balance_after']}', null),
-              if (transaction['reference_type'] != null)
-                _buildDetailRow(dialogContext, _tr('المرجع', 'Reference'), '${transaction['reference_type']}', null),
               const SizedBox(height: 16),
               SizedBox(
                 width: double.infinity,
@@ -201,33 +190,60 @@ class _CashboxScreenState extends State<CashboxScreen> {
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           Text(label, style: TextStyle(fontSize: 13, color: colorScheme.onSurfaceVariant)),
-          Text(
-            value,
-            style: TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.bold,
-              color: valueColor ?? colorScheme.onSurface,
-            ),
-          ),
+          Text(value, style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: valueColor ?? colorScheme.onSurface)),
         ],
       ),
     );
   }
 
+  // ✅ سحب نقدي مع فحص الرصيد
   void _showWithdrawDialog() {
     showDialog(
       context: context,
       builder: (context) => _CashDialog(
         title: _tr('سحب نقدي', 'Cash Withdrawal'),
         isDeposit: false,
+        maxAmount: _currentBalance,
         onSave: (amount, reason) async {
-          await _cashboxRepository.withdrawCash(
-            amount: amount,
-            reason: reason,
-            createdBy: widget.user.id!,
-          );
-          await _loadData();
-          if (mounted) Navigator.pop(context);
+          // ✅ فحص إضافي في الواجهة
+          if (amount > _currentBalance) {
+            if (mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text('${_tr('الرصيد غير كافٍ. المتوفر', 'Insufficient balance. Available')}: $_currentBalance'),
+                  backgroundColor: const Color(0xFFF44336),
+                ),
+              );
+            }
+            return;
+          }
+
+          try {
+            await _cashboxRepository.withdrawCash(
+              amount: amount,
+              reason: reason,
+              createdBy: widget.user.id!,
+            );
+            await _loadData();
+            if (mounted) {
+              Navigator.pop(context);
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(_tr('تم السحب بنجاح', 'Withdrawal successful')),
+                  backgroundColor: const Color(0xFF4CAF50),
+                ),
+              );
+            }
+          } catch (e) {
+            if (mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(e.toString().replaceAll('Exception: ', '')),
+                  backgroundColor: const Color(0xFFF44336),
+                ),
+              );
+            }
+          }
         },
       ),
     );
@@ -240,13 +256,32 @@ class _CashboxScreenState extends State<CashboxScreen> {
         title: _tr('إيداع نقدي', 'Cash Deposit'),
         isDeposit: true,
         onSave: (amount, reason) async {
-          await _cashboxRepository.depositCash(
-            amount: amount,
-            reason: reason,
-            createdBy: widget.user.id!,
-          );
-          await _loadData();
-          if (mounted) Navigator.pop(context);
+          try {
+            await _cashboxRepository.depositCash(
+              amount: amount,
+              reason: reason,
+              createdBy: widget.user.id!,
+            );
+            await _loadData();
+            if (mounted) {
+              Navigator.pop(context);
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(_tr('تم الإيداع بنجاح', 'Deposit successful')),
+                  backgroundColor: const Color(0xFF4CAF50),
+                ),
+              );
+            }
+          } catch (e) {
+            if (mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(e.toString().replaceAll('Exception: ', '')),
+                  backgroundColor: const Color(0xFFF44336),
+                ),
+              );
+            }
+          }
         },
       ),
     );
@@ -255,6 +290,8 @@ class _CashboxScreenState extends State<CashboxScreen> {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+    // ✅ قراءة المساحة السفلية الآمنة من النظام
+    final bottomInset = MediaQuery.of(context).padding.bottom;
 
     return Scaffold(
       appBar: AppBar(
@@ -267,15 +304,18 @@ class _CashboxScreenState extends State<CashboxScreen> {
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
           : SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
+        // ✅ Padding سفلي ديناميكي = 16 + ارتفاع شريط النظام
+        padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + bottomInset + 16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Container(
               padding: const EdgeInsets.all(24),
               decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  colors: [Color(0xFF2E7D32), Color(0xFF1B5E20)],
+                gradient: LinearGradient(
+                  colors: _currentBalance >= 0
+                      ? [const Color(0xFF2E7D32), const Color(0xFF1B5E20)]
+                      : [const Color(0xFFF44336), const Color(0xFFC62828)],
                   begin: Alignment.topRight,
                   end: Alignment.bottomLeft,
                 ),
@@ -286,7 +326,7 @@ class _CashboxScreenState extends State<CashboxScreen> {
                   Text(_tr('الرصيد الحالي', 'Current Balance'), style: const TextStyle(color: Colors.white, fontSize: 14)),
                   const SizedBox(height: 8),
                   Text(
-                    '$_currentBalance',
+                    '${_currentBalance.toStringAsFixed(0)}',
                     style: const TextStyle(color: Colors.white, fontSize: 36, fontWeight: FontWeight.bold),
                   ),
                 ],
@@ -319,6 +359,8 @@ class _CashboxScreenState extends State<CashboxScreen> {
               )
             else
               ..._transactions.map((transaction) => _buildTransactionCard(context, transaction)),
+            // ✅ مسافة إضافية في النهاية لضمان عدم اختفاء آخر كارت
+            SizedBox(height: bottomInset + 8),
           ],
         ),
       ),
@@ -341,10 +383,7 @@ class _CashboxScreenState extends State<CashboxScreen> {
           const SizedBox(height: 8),
           Text(label, style: TextStyle(fontSize: 11, color: colorScheme.onSurfaceVariant)),
           const SizedBox(height: 4),
-          Text(
-            '${value.toStringAsFixed(0)}',
-            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: color),
-          ),
+          Text('${value.toStringAsFixed(0)}', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: color)),
         ],
       ),
     );
@@ -430,11 +469,13 @@ class _CashboxScreenState extends State<CashboxScreen> {
 class _CashDialog extends StatefulWidget {
   final String title;
   final bool isDeposit;
+  final double? maxAmount;
   final Function(double amount, String reason) onSave;
 
   const _CashDialog({
     required this.title,
     required this.isDeposit,
+    this.maxAmount,
     required this.onSave,
   });
 
@@ -469,6 +510,8 @@ class _CashDialogState extends State<_CashDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+
     return AlertDialog(
       title: Text(widget.title),
       content: SingleChildScrollView(
@@ -477,16 +520,57 @@ class _CashDialogState extends State<_CashDialog> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
+              // ✅ عرض الرصيد المتاح عند السحب
+              if (!widget.isDeposit && widget.maxAmount != null) ...[
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: colorScheme.primary.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(Icons.info_outline, size: 18, color: colorScheme.primary),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          '${_tr('المتاح', 'Available')}: ${widget.maxAmount!.toStringAsFixed(0)}',
+                          style: TextStyle(fontWeight: FontWeight.bold, color: colorScheme.primary, fontSize: 13),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
+              ],
               TextFormField(
                 controller: _amountController,
-                decoration: InputDecoration(labelText: _tr('المبلغ', 'Amount'), prefixIcon: const Icon(Icons.money)),
+                decoration: InputDecoration(
+                  labelText: _tr('المبلغ', 'Amount'),
+                  prefixIcon: const Icon(Icons.money),
+                ),
                 keyboardType: TextInputType.number,
-                validator: (v) => v!.isEmpty ? _tr('المبلغ مطلوب', 'Amount required') : null,
+                validator: (v) {
+                  if (v == null || v.isEmpty) return _tr('المبلغ مطلوب', 'Amount required');
+                  final amount = double.tryParse(v);
+                  if (amount == null || amount <= 0) return _tr('مبلغ غير صحيح', 'Invalid amount');
+
+                  // ✅ فحص الرصيد عند السحب
+                  if (!widget.isDeposit && widget.maxAmount != null) {
+                    if (amount > widget.maxAmount!) {
+                      return '${_tr('الرصيد غير كافٍ. المتاح', 'Insufficient. Available')}: ${widget.maxAmount!.toStringAsFixed(0)}';
+                    }
+                  }
+                  return null;
+                },
               ),
               const SizedBox(height: 10),
               TextFormField(
                 controller: _reasonController,
-                decoration: InputDecoration(labelText: _tr('السبب', 'Reason'), prefixIcon: const Icon(Icons.description)),
+                decoration: InputDecoration(
+                  labelText: _tr('السبب', 'Reason'),
+                  prefixIcon: const Icon(Icons.description),
+                ),
                 validator: (v) => v!.isEmpty ? _tr('السبب مطلوب', 'Reason required') : null,
               ),
             ],

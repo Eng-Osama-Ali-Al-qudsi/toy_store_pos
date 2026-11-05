@@ -43,12 +43,14 @@ class _WorkerLoginScreenState extends State<WorkerLoginScreen> {
               builder: (_) => ChangePasswordScreen(user: result.user!),
             ),
           );
+          return;
         } else if (result.user!.isWorker) {
           Navigator.of(context).pushReplacement(
             MaterialPageRoute(
               builder: (_) => WorkerDashboardScreen(user: result.user!),
             ),
           );
+          return;
         } else {
           _showMessage(_tr('هذا الحساب ليس حساب عامل', 'This account is not a worker account'));
         }
@@ -56,7 +58,9 @@ class _WorkerLoginScreenState extends State<WorkerLoginScreen> {
         _showMessage(result.message ?? _tr('فشل تسجيل الدخول', 'Login failed'));
       }
 
-      setState(() => _isLoading = false);
+      if (mounted) {
+        setState(() => _isLoading = false);
+      }
     }
   }
 

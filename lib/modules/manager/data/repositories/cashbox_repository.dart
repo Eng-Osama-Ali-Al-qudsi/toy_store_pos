@@ -8,6 +8,11 @@ class CashboxRepository {
 
   CashboxRepository(this._dbHelper);
 
+  String _getTodayDateString() {
+    final now = DateTime.now();
+    return '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+  }
+
   Future<double> getCurrentBalance() async {
     final result = await _dbHelper.rawQuery('''
       SELECT COALESCE(SUM(CASE 
@@ -16,6 +21,22 @@ class CashboxRepository {
       END), 0) as balance 
       FROM ${DatabaseConstants.tableCashboxTransactions}
     ''');
+    return (result.first['balance'] as num?)?.toDouble() ?? 0;
+  }
+
+  Future<double> getBalanceByDate(DateTime date) async {
+    final startDate = DateTime(date.year, date.month, date.day);
+    final endDate = DateTime(date.year, date.month, date.day, 23, 59, 59);
+
+    final result = await _dbHelper.rawQuery('''
+      SELECT COALESCE(SUM(CASE 
+        WHEN transaction_type IN ('SALE', 'DEPOSIT', 'RETURN') THEN amount 
+        ELSE -amount 
+      END), 0) as balance 
+      FROM ${DatabaseConstants.tableCashboxTransactions}
+      WHERE created_at BETWEEN ? AND ?
+    ''', [startDate.toIso8601String(), endDate.toIso8601String()]);
+
     return (result.first['balance'] as num?)?.toDouble() ?? 0;
   }
 
@@ -53,16 +74,23 @@ class CashboxRepository {
     );
   }
 
+  // ✅ سحب نقدي مع فحص الرصيد
   Future<int> withdrawCash({
     required double amount,
     required String reason,
     required int createdBy,
   }) async {
     return await _dbHelper.transaction((txn) async {
+      // ✅ قراءة الرصيد الحالي
       final balanceResult = await txn.rawQuery(
         'SELECT COALESCE(SUM(CASE WHEN transaction_type IN ("SALE", "DEPOSIT", "RETURN") THEN amount ELSE -amount END), 0) as balance FROM ${DatabaseConstants.tableCashboxTransactions}',
       );
       final currentBalance = (balanceResult.first['balance'] as num?)?.toDouble() ?? 0;
+
+      // ✅ فحص الرصيد - منع السحب أكثر من المتوفر
+      if (amount > currentBalance) {
+        throw Exception('الرصيد غير كافٍ. المتوفر: $currentBalance');
+      }
 
       return await txn.insert(
         DatabaseConstants.tableCashboxTransactions,
@@ -74,6 +102,7 @@ class CashboxRepository {
           'balance_after': currentBalance - amount,
           'reason': reason,
           'reference_type': 'manual',
+          'business_date': _getTodayDateString(),
           'created_by': createdBy,
           'created_at': DateTime.now().toIso8601String(),
           'sync_status': 'pending',
@@ -103,6 +132,7 @@ class CashboxRepository {
           'balance_after': currentBalance + amount,
           'reason': reason,
           'reference_type': 'manual',
+          'business_date': _getTodayDateString(),
           'created_by': createdBy,
           'created_at': DateTime.now().toIso8601String(),
           'sync_status': 'pending',
