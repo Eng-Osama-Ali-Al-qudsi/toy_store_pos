@@ -25,6 +25,21 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Install Windows unzip
+        shell: pwsh
+        run: |
+          choco install unzip -y --no-progress
+          if ($LASTEXITCODE -ne 0) {
+            throw "Unzip installation failed."
+          }
+          "$env:ChocolateyInstall\bin" >> $env:GITHUB_PATH
+
+      - name: Verify unzip availability
+        shell: bash
+        run: |
+          command -v unzip
+          unzip -v
+
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
