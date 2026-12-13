@@ -1,7 +1,7 @@
 name: toy_store_pos
-description: نظام إدارة ومبيعات محل ألعاب الأطفال - اليمن
+description: نظام ديناميكي لإدارة المتاجر ونقاط البيع
 publish_to: 'none'
-version: 1.0.0+1
+version: 9.1.1+15
 
 environment:
   sdk: '>=3.0.0 <4.0.0'
@@ -19,6 +19,7 @@ dependencies:
   sqflite: ^2.3.0
   path_provider: ^2.1.1
   path: ^1.8.3
+  file_picker: ^8.3.7
 
   # التخزين الآمن
   flutter_secure_storage: ^9.0.0
@@ -26,6 +27,7 @@ dependencies:
 
   # التشفير
   crypto: ^3.0.3
+  cryptography: ^2.7.0
   uuid: ^4.2.1
 
   # الترجمة
@@ -42,9 +44,21 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^3.0.1
+  # Host tests: FFI 2.3.x imports sqlite3/open.dart (removed in sqlite3 3.x).
+  sqflite_common_ffi: 2.3.5
+  sqlite3: 2.9.4
 
 flutter:
   uses-material-design: true
 
   assets:
     - assets/fonts/
+    - assets/branding/
+  fonts:
+    - family: Cairo
+      fonts:
+        - asset: assets/fonts/Cairo-Regular.ttf
+        - asset: assets/fonts/Cairo-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/Cairo-Bold.ttf
+          weight: 700

@@ -1,3 +1,15 @@
+import '../../../../core/store/receipt_presentation.dart';
+import '../../../../shared/screens/receipt_preview_screen.dart';
+import '../../../../features/retail/data/credit_repository.dart';
+import '../../../../core/rbac/permission.dart';
+import '../../../../features/retail/domain/invoice_rules.dart';
+import 'package:uuid/uuid.dart';
+import 'dart:convert';
+import '../../../../features/retail/data/held_cart_repository.dart';
+import '../../../../features/retail/data/retail_repository.dart';
+import '../../../../features/retail/domain/retail_rules.dart';
+import '../../../../features/retail/presentation/retail_screens.dart';
+import '../../../../core/store/store_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:pdf/pdf.dart';
@@ -18,7 +30,8 @@ import '../../../manager/data/repositories/settings_repository.dart';
 class WorkerPosScreen extends StatefulWidget {
   final UserModel user;
 
-  const WorkerPosScreen({super.key, required this.user});
+  final int? initialCustomerId;
+  const WorkerPosScreen({super.key, required this.user, this.initialCustomerId});
 
   @override
   State<WorkerPosScreen> createState() => _WorkerPosScreenState();
@@ -32,15 +45,19 @@ class _WorkerPosScreenState extends State<WorkerPosScreen> {
 
   final List<CartItem> _cartItems = [];
   List<ProductModel> _allProducts = [];
+  Map<int,String> _dynamicValues = {};
   List<ProductModel> _filteredProducts = [];
   List<WalletModel> _wallets = [];
 
   String _currentInvoiceNumber = '';
+  String _saleRequestId = const Uuid().v4();
   String _paymentMethod = 'cash';
   int? _selectedWalletId;
   bool _isLoading = true;
   bool _allowPriceOverride = false;
   bool _isProcessing = false;
+  String? _heldCartId;
+  final _heldRepo=HeldCartRepository();
 
   @override
   void initState() {
@@ -59,7 +76,8 @@ class _WorkerPosScreenState extends State<WorkerPosScreen> {
 
   Future<void> _loadInitialData() async {
     try {
-      final products = await _productRepository.getAllProducts();
+      final products = await _productRepository.getSellableProducts();
+      final dynamicValues=await RetailRepository().searchValues();
       final wallets = await _walletRepository.getActiveWallets();
       final invoiceNumber = await _saleRepository.generateInvoiceNumber();
       final settings = await _settingsRepository.getAllSettings();
@@ -68,6 +86,7 @@ class _WorkerPosScreenState extends State<WorkerPosScreen> {
       if (mounted) {
         setState(() {
           _allProducts = products;
+          _dynamicValues=dynamicValues;
           _filteredProducts = products;
           _wallets = wallets;
           _currentInvoiceNumber = invoiceNumber;
@@ -85,11 +104,34 @@ class _WorkerPosScreenState extends State<WorkerPosScreen> {
     if (mounted) {
       setState(() {
         _cartItems.clear();
+        _heldCartId=null;
         _paymentMethod = 'cash';
         _selectedWalletId = null;
         _currentInvoiceNumber = invoiceNumber;
+        _saleRequestId = const Uuid().v4();
       });
     }
+  }
+
+  Future<void> _holdCart() async {
+    if(_isProcessing||_cartItems.isEmpty)return;
+    await retailForm(context,'تعليق السلة',{'اسم السلة':_currentInvoiceNumber},(v) async {
+      await _heldRepo.save(id:_heldCartId,label:v['اسم السلة']!,lines:[for(final item in _cartItems) {'product_id':item.product.id!,'quantity':item.quantity,'price_minor':RetailRules.minor(item.salePrice)}]);
+      if(mounted){setState((){_cartItems.clear();_heldCartId=null;_saleRequestId=const Uuid().v4();_paymentMethod='cash';_selectedWalletId=null;});}
+    });
+  }
+  Future<void> _resumeCart() async {
+    if(_isProcessing||_cartItems.isNotEmpty)return;
+    try{
+      final rows=await _heldRepo.list();if(!mounted)return;
+      final selected=await showDialog<Map<String,Object?>>(context:context,builder:(ctx)=>AlertDialog(title:const Text('السلال المعلقة'),content:SizedBox(width:440,child:rows.isEmpty?const Text('لا توجد سلال معلقة'):ListView(shrinkWrap:true,children:[for(final row in rows)ListTile(title:Text('${row['label']}'),subtitle:Text('${row['created_at']}'),onTap:()=>Navigator.pop(ctx,row))])),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('إلغاء'))]));
+      if(selected==null||!mounted)return;
+      final products=await _productRepository.getSellableProducts();final byId={for(final p in products)p.id:p};
+      final items=<CartItem>[];
+      for(final line in jsonDecode(selected['payload'] as String) as List){final product=byId[line['product_id']];final q=line['quantity'] as int;if(product==null||q>product.quantity||q<=0)throw StateError('تغير المخزون؛ السلة لا تزال محفوظة');items.add(CartItem(product:product,quantity:q,salePrice:(line['price_minor'] as int)/100));}
+      final invoice=await _saleRepository.generateInvoiceNumber();
+      if(mounted)setState((){_allProducts=products;_filteredProducts=products;_cartItems.addAll(items);_heldCartId=selected['id'] as String;_saleRequestId='held-${selected['id']}';_currentInvoiceNumber=invoice;_paymentMethod='cash';_selectedWalletId=null;});
+    }catch(e){if(mounted)_showMessage('$e');}
   }
 
   void _searchProducts(String query) {
@@ -100,14 +142,31 @@ class _WorkerPosScreenState extends State<WorkerPosScreen> {
         _filteredProducts = _allProducts.where((p) {
           return p.name.toLowerCase().contains(query.toLowerCase()) ||
               (p.sku?.toLowerCase().contains(query.toLowerCase()) ?? false) ||
-              (p.barcode?.toLowerCase().contains(query.toLowerCase()) ?? false);
+              (p.barcode?.toLowerCase().contains(query.toLowerCase()) ?? false) ||
+              (_dynamicValues[p.id]?.toLowerCase().contains(query.toLowerCase()) ?? false);
         }).toList();
       }
     });
   }
 
-  void _addToCart(ProductModel product) {
-    if (product.quantity <= 0) {
+  Future<void> _addConverted(ProductModel product) async {
+    try {
+      final units = await RetailRepository().productUnits(product.id!);
+      if (!mounted) return;
+      if (units.isEmpty) { _addToCart(product); return; }
+      final options = [for(final u in units) '${u['id']} | ${u['name']}'];
+      await retailForm(context, product.name, {'الوحدة':options.first,'الكمية':'1'}, (v) async {
+        final id=int.parse(v['الوحدة']!.split(' | ').first);
+        final unit=units.firstWhere((u)=>u['id']==id);
+        final count=RetailRules.baseQuantity(v['الكمية']!,unit['numerator'] as int,unit['denominator'] as int);
+        final index=_cartItems.indexWhere((i)=>i.product.id==product.id);
+        if (count+(index<0?0:_cartItems[index].quantity)>product.quantity) throw StateError('المخزون غير كاف');
+        _addToCart(product,count);
+      }, choices:{'الوحدة':options});
+    } catch(e) { if(mounted)_showMessage('$e'); }
+  }
+  void _addToCart(ProductModel product, [int count=1]) {
+    if (product.quantity < count) {
       _showMessage(_tr('المنتج غير متوفر', 'Product out of stock'));
       return;
     }
@@ -118,15 +177,15 @@ class _WorkerPosScreenState extends State<WorkerPosScreen> {
       final cartItem = _cartItems[index];
       final availableQty = product.quantity;
 
-      if (cartItem.quantity < availableQty) {
-        setState(() => _cartItems[index].quantity++);
+      if (cartItem.quantity + count <= availableQty) {
+        setState(() => _cartItems[index].quantity += count);
       } else {
         _showMessage(
           '${_tr('لا يمكن تجاوز الكمية المتوفرة', 'Cannot exceed available stock')}: $availableQty',
         );
       }
     } else {
-      setState(() => _cartItems.add(CartItem(product: product, salePrice: product.salePrice)));
+      setState(() => _cartItems.add(CartItem(product: product, quantity: count, salePrice: product.salePrice)));
     }
   }
 
@@ -390,7 +449,7 @@ class _WorkerPosScreenState extends State<WorkerPosScreen> {
                                             ),
                                             const SizedBox(width: 6),
                                             Text(
-                                              '${wallet.currentBalance.toStringAsFixed(0)}',
+                                              wallet.currentBalance.toStringAsFixed(0),
                                               style: TextStyle(
                                                 fontSize: 10,
                                                 color: colorScheme.onSurfaceVariant,
@@ -464,7 +523,7 @@ class _WorkerPosScreenState extends State<WorkerPosScreen> {
           },
         );
       },
-    ).then((_) => setState(() {}));
+    ).then((_) { if (mounted) setState(() {}); });
   }
 
   Widget _buildPaymentTab(
@@ -593,7 +652,7 @@ class _WorkerPosScreenState extends State<WorkerPosScreen> {
                   child: SizedBox(
                     height: 42,
                     child: TextFormField(
-                      initialValue: item.salePrice.toStringAsFixed(0),
+                      initialValue: item.salePrice.toStringAsFixed(2),
                       keyboardType: const TextInputType.numberWithOptions(decimal: true),
                       textAlign: TextAlign.center,
                       textInputAction: TextInputAction.done,
@@ -688,103 +747,65 @@ class _WorkerPosScreenState extends State<WorkerPosScreen> {
 
   // ===== Confirm Dialog =====
   Future<void> _showConfirmDialog() async {
-    final colorScheme = Theme.of(context).colorScheme;
-
-    final confirm = await showDialog<bool>(
+    if (_isProcessing || _cartItems.isEmpty) return;
+    bool allowed;
+    try {
+      await RetailRepository.require(await DatabaseHelper.instance.database, Permission.applyDiscount);
+      allowed = true;
+    } on StateError {
+      allowed = false;
+    } catch (error) {
+      if (mounted) _showMessage('$error');
+      return;
+    }
+    if (!mounted) return;
+    final List<int> gross;
+    try {
+      gross = _cartItems.map((item) => RetailRules.lineMinor(RetailRules.minor(item.salePrice), item.quantity)).toList();
+    } catch (error) {
+      _showMessage('$error');
+      return;
+    }
+    List<Map<String,Object?>> customers = [];
+    try {
+      final db = await DatabaseHelper.instance.database;
+      if (await RetailRepository.allowed(db, Permission.viewCustomers) && await RetailRepository.allowed(db, Permission.createCreditSale)) {
+        customers = await CreditRepository().customers();
+      }
+    } catch (error) {
+      if (mounted) _showMessage('$error');
+      return;
+    }
+    if(!mounted)return;
+    if (widget.initialCustomerId != null && !customers.any((r) => r['id'] == widget.initialCustomerId)) { _showMessage(_tr('العميل غير متاح أو الصلاحية غير متوفرة', 'Customer or permission unavailable')); return; }
+    final arabic = AppLocalizations.of(context).isArabic;
+    final result = await showDialog<_CheckoutResult>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: const Color(0xFFFFF7E6),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: const Icon(Icons.help_outline, color: Color(0xFFF59E0B), size: 24),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                _tr('تأكيد عملية البيع؟', 'Confirm Sale?'),
-                style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
-              ),
-            ),
-          ],
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              _tr(
-                'يرجى مراجعة التفاصيل قبل التنفيذ. سيتم تسجيل العملية وإصدار الفاتورة.',
-                'Please review before confirming. The sale will be recorded and an invoice issued.',
-              ),
-              style: const TextStyle(fontSize: 13, height: 1.6),
-            ),
-            const SizedBox(height: 14),
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.6),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Column(
-                children: [
-                  _confirmRow(_tr('عدد المنتجات', 'Items'), '$_totalItems'),
-                  const SizedBox(height: 6),
-                  _confirmRow(_tr('طريقة الدفع', 'Payment'), _paymentLabel),
-                  const SizedBox(height: 6),
-                  _confirmRow(_tr('الإجمالي', 'Total'), _money(_totalAmount), isHighlight: true),
-                ],
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: Text(_tr('مراجعة السلة', 'Review Cart')),
-          ),
-          ElevatedButton(
-            onPressed: _isProcessing ? null : () => Navigator.pop(dialogContext, true),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: colorScheme.primary,
-              foregroundColor: Colors.white,
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-            ),
-            child: Text(_tr('تأكيد البيع', 'Confirm Sale')),
-          ),
-        ],
+      builder: (_) => _CheckoutDialog(
+        subtotal: gross.fold<int>(0, (sum, value) => sum + value),
+        canAdjust: allowed, canSplit: _paymentMethod == 'wallet' && _selectedWalletId != null, payment: _paymentLabel, arabic: arabic, customers: customers, initialCustomerId: widget.initialCustomerId, walletId: _paymentMethod=='wallet'?_selectedWalletId:null,
       ),
     );
-
-    if (confirm == true) {
-      await _completeSale();
-    }
+    if (result != null && mounted) await _completeSale(result.invoice, cashMinor: result.cashMinor, credit:result.credit, customerName:result.customerName);
   }
 
   Widget _confirmRow(String label, String value, {bool isHighlight = false}) {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Text(label, style: const TextStyle(fontSize: 12, color: Colors.grey)),
-        Text(
-          value,
-          style: TextStyle(
-            fontSize: isHighlight ? 16 : 13,
-            fontWeight: FontWeight.bold,
-            color: isHighlight ? Theme.of(context).colorScheme.primary : null,
-          ),
-        ),
+        Flexible(child: Text(label, style: const TextStyle(fontSize: 12, color: Colors.grey))),
+        const SizedBox(width: 8),
+        Flexible(child: Text(value, textAlign: TextAlign.end, style: TextStyle(
+          fontSize: isHighlight ? 16 : 13,
+          fontWeight: FontWeight.bold,
+          color: isHighlight ? Theme.of(context).colorScheme.primary : null,
+        ))),
       ],
     );
   }
 
   // ===== Complete Sale =====
-  Future<void> _completeSale() async {
+  Future<void> _completeSale(InvoiceLine adjustment, {int? cashMinor, CreditTerms? credit, String? customerName}) async {
     if (_isProcessing || _cartItems.isEmpty) return;
 
     if (_paymentMethod == 'wallet' && _selectedWalletId == null) {
@@ -795,36 +816,49 @@ class _WorkerPosScreenState extends State<WorkerPosScreen> {
     setState(() => _isProcessing = true);
 
     try {
+      final gross = _cartItems.map((item) => RetailRules.lineMinor(RetailRules.minor(item.salePrice), item.quantity)).toList();
+      final allocations = InvoiceRules.allocate(gross, adjustment.discount, adjustment.tax);
+      if (gross.fold<int>(0, (sum, value) => sum + value) != adjustment.gross) {
+        throw StateError('تغيرت السلة؛ أعد التأكيد');
+      }
       final sale = SaleModel(
-        uuid: '',
+        uuid: _saleRequestId,
         invoiceNumber: _currentInvoiceNumber,
         saleDate: DateTime.now(),
-        subtotal: _totalAmount,
-        totalAmount: _totalAmount,
-        paymentMethod: _paymentMethod,
+        subtotal: adjustment.gross / 100,
+        discount: adjustment.discount / 100,
+        taxAmount: adjustment.tax / 100,
+        totalAmount: adjustment.total / 100,
+        paymentMethod: credit!=null?'mixed':cashMinor == null ? _paymentMethod : 'mixed',
+        paymentStatus: credit==null?'paid':credit.cashMinor+credit.walletMinor==0?'pending':'partial',
+        customerId:credit?.customerId,
         soldBy: widget.user.id!,
       );
 
-      final saleItems = _cartItems.map((item) => SaleItemModel(
+      final saleItems = [for (var i = 0; i < _cartItems.length; i++) SaleItemModel(
         uuid: '',
         saleId: 0,
-        productId: item.product.id!,
-        quantity: item.quantity,
-        unitPrice: item.salePrice,
-        purchasePriceAtSale: item.product.purchasePrice,
-        totalPrice: item.totalPrice,
-        profitAmount: item.profit,
-      )).toList();
+        productId: _cartItems[i].product.id!,
+        quantity: _cartItems[i].quantity,
+        unitPrice: _cartItems[i].salePrice,
+        purchasePriceAtSale: _cartItems[i].product.purchasePrice,
+        discount: allocations[i].discount / 100,
+        taxAmount: allocations[i].tax / 100,
+        totalPrice: allocations[i].total / 100,
+      )];
 
       final completedItems = List<CartItem>.from(_cartItems);
-      final completedTotal = _totalAmount;
-      final completedPayment = _paymentLabel;
+      final completedTotal = adjustment.total / 100;
+      final completedPayment = credit!=null?'${_tr('آجل', 'Credit')} • ${customerName ?? credit.customerId} • ${_tr('نقد','Cash')}: ${_money(credit.cashMinor/100)} • ${_tr('محفظة','Wallet')}: ${_money(credit.walletMinor/100)} • ${_tr('متبقي','Due')}: ${_money(credit.debt(adjustment.total)/100)} • ${credit.dueDate}':cashMinor == null ? _paymentLabel : '${_tr('نقداً', 'Cash')} ${_money(cashMinor/100)} + $_paymentLabel ${_money((adjustment.total-cashMinor)/100)}';
       final completedInvoice = _currentInvoiceNumber;
 
       final saleId = await _saleRepository.createSale(
         sale: sale,
         saleItems: saleItems,
-        walletId: _paymentMethod == 'wallet' ? _selectedWalletId : null,
+        walletId: credit!=null?credit.walletId:_paymentMethod == 'wallet' ? _selectedWalletId : null,
+        credit:credit,
+        heldCartId: _heldCartId,
+        cashMinor: cashMinor,
       );
 
       if (saleId <= 0) {
@@ -834,7 +868,7 @@ class _WorkerPosScreenState extends State<WorkerPosScreen> {
 
       if (!mounted) return;
 
-      setState(() => _cartItems.clear());
+      setState(() { _cartItems.clear(); _heldCartId=null; });
 
       // قاعدة البيانات أصبحت المصدر الحقيقي بعد البيع؛ نعيد تحميل المخزون والمحافظ.
       await _reloadData();
@@ -846,6 +880,7 @@ class _WorkerPosScreenState extends State<WorkerPosScreen> {
         if (mounted) {
           setState(() {
             _currentInvoiceNumber = '';
+            _saleRequestId = const Uuid().v4();
             _paymentMethod = 'cash';
             _selectedWalletId = null;
           });
@@ -854,10 +889,12 @@ class _WorkerPosScreenState extends State<WorkerPosScreen> {
 
       if (mounted) {
         _showSuccessDialog(
+          saleId,
           completedInvoice,
           completedTotal,
           completedPayment,
           completedItems,
+          adjustment,
         );
       }
     } catch (e) {
@@ -871,13 +908,15 @@ class _WorkerPosScreenState extends State<WorkerPosScreen> {
 
   Future<void> _reloadData() async {
     try {
-      final products = await _productRepository.getAllProducts();
+      final products = await _productRepository.getSellableProducts();
+      final dynamicValues=await RetailRepository().searchValues();
       final wallets = await _walletRepository.getActiveWallets();
 
       if (!mounted) return;
 
       setState(() {
         _allProducts = products;
+        _dynamicValues=dynamicValues;
         _filteredProducts = products;
         _wallets = wallets;
 
@@ -892,7 +931,7 @@ class _WorkerPosScreenState extends State<WorkerPosScreen> {
     }
   }
 
-  void _showSuccessDialog(String invoice, double total, String payment, List<CartItem> items) {
+  void _showSuccessDialog(int saleId, String invoice, double total, String payment, List<CartItem> items, InvoiceLine adjustment) {
     final colorScheme = Theme.of(context).colorScheme;
 
     showDialog(
@@ -942,7 +981,7 @@ class _WorkerPosScreenState extends State<WorkerPosScreen> {
                 children: [
                   Expanded(
                     child: OutlinedButton.icon(
-                      onPressed: () => _printInvoice(invoice, total, payment, items),
+                      onPressed: () => _printInvoice(saleId, invoice, total, payment, items, adjustment),
                       icon: const Icon(Icons.print, size: 16),
                       label: Text(_tr('طباعة', 'Print'), style: const TextStyle(fontSize: 12)),
                     ),
@@ -950,7 +989,7 @@ class _WorkerPosScreenState extends State<WorkerPosScreen> {
                   const SizedBox(width: 6),
                   Expanded(
                     child: OutlinedButton.icon(
-                      onPressed: () => _shareInvoicePdf(invoice, total, payment, items),
+                      onPressed: () => _shareInvoicePdf(saleId, invoice, total, payment, items, adjustment),
                       icon: const Icon(Icons.picture_as_pdf, size: 16),
                       label: Text(_tr('PDF', 'PDF'), style: const TextStyle(fontSize: 12)),
                     ),
@@ -979,36 +1018,42 @@ class _WorkerPosScreenState extends State<WorkerPosScreen> {
   }
 
   // ===== Print =====
-  Future<void> _printInvoice(String invoice, double total, String payment, List<CartItem> items) async {
-    final pdf = await _buildReceiptPdf(invoice, total, payment, items);
-
-    // الفاتورة مصممة بعرض 80mm، لذلك نطلب من نافذة الطباعة
-    // استخدام نفس المقاس بدل فتحها افتراضياً على A4.
-    await Printing.layoutPdf(
-      format: PdfPageFormat.roll80,
-      dynamicLayout: false,
-      onLayout: (_) async => pdf.save(),
-    );
+  Future<void> _printInvoice(int saleId, String invoice, double total, String payment, List<CartItem> items, InvoiceLine adjustment) async {
+    try {
+      final pdf = await _buildReceiptPdf(saleId, invoice, total, payment, items, adjustment);
+      final bytes = await pdf.save();
+      if (!mounted) return;
+      await Navigator.of(context).push(MaterialPageRoute(builder: (_) => ReceiptPreviewScreen(bytes: bytes, invoice: invoice)));
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(_tr('تعذرت معاينة الفاتورة', 'Could not preview invoice'))));
+    }
   }
 
-  Future<void> _shareInvoicePdf(String invoice, double total, String payment, List<CartItem> items) async {
-    final pdf = await _buildReceiptPdf(invoice, total, payment, items);
-
-    // نفس مقاس الفاتورة عند الحفظ كـ PDF حتى لا تظهر مزاحة داخل صفحة A4.
-    await Printing.layoutPdf(
-      format: PdfPageFormat.roll80,
-      dynamicLayout: false,
-      onLayout: (_) async => pdf.save(),
-    );
+  Future<void> _shareInvoicePdf(int saleId, String invoice, double total, String payment, List<CartItem> items, InvoiceLine adjustment) async {
+    try {
+      final pdf = await _buildReceiptPdf(saleId, invoice, total, payment, items, adjustment);
+      final safeInvoice = invoice.replaceAll(RegExp(r'[^A-Za-z0-9_-]'), '_');
+      await Printing.sharePdf(bytes: await pdf.save(), filename: 'invoice_$safeInvoice.pdf');
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(_tr('تعذرت مشاركة الفاتورة', 'Could not share invoice'))));
+    }
   }
 
   // ✅ فاتورة احترافية بتصميم احترافي 80mm
   Future<pw.Document> _buildReceiptPdf(
+      int saleId,
       String invoice,
       double total,
       String payment,
       List<CartItem> items,
+      InvoiceLine adjustment,
       ) async {
+    final sale = await _saleRepository.getSaleById(saleId);
+    if (sale == null) throw StateError('Invoice not found');
+    final appearance = ReceiptPresentation.fromSale(sale);
+    final logo = await appearance.logoBytes();
     final fontData = await rootBundle.load('assets/fonts/NotoNaskhArabic-Regular.ttf');
     final fontDataBold = await rootBundle.load('assets/fonts/NotoNaskhArabic-SemiBold.ttf');
     final regularFont = pw.Font.ttf(fontData);
@@ -1023,7 +1068,7 @@ class _WorkerPosScreenState extends State<WorkerPosScreen> {
         theme: pw.ThemeData.withFont(base: regularFont, bold: boldFont),
         margin: const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 8),
         build: (context) {
-          final now = DateTime.now();
+          final now = DateTime.parse(sale['sale_date'] as String);
           final dateStr = '${now.year}/${now.month.toString().padLeft(2, '0')}/${now.day.toString().padLeft(2, '0')}';
           final timeStr = '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}:${now.second.toString().padLeft(2, '0')}';
 
@@ -1034,18 +1079,19 @@ class _WorkerPosScreenState extends State<WorkerPosScreen> {
               pw.Center(
                 child: pw.Column(
                   children: [
+                    if (logo != null) pw.Image(pw.MemoryImage(logo), width: 45, height: 45, fit: pw.BoxFit.contain) else if (appearance.logoPath.isNotEmpty) pw.Text('الشعار المحفوظ غير متاح', style: const pw.TextStyle(fontSize: 7)),
                     pw.Text(
-                      'بيت الطفل للألعاب',
-                      style: pw.TextStyle(fontSize: 16, fontWeight: pw.FontWeight.bold),
+                      sale['store_name_snapshot'] as String? ?? '${StoreProvider.current.name} (هوية حالية)',
+                      style: pw.TextStyle(fontSize: appearance.headingSize, fontWeight: pw.FontWeight.bold),
                     ),
                     pw.SizedBox(height: 2),
                     pw.Text(
-                      'فرع صنعاء - المركز الرئيسي',
-                      style: pw.TextStyle(fontSize: 8, color: PdfColors.grey700),
+                      sale['store_address_snapshot'] as String? ?? '',
+                      style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey700),
                     ),
                     pw.Text(
-                      'هاتف: 770000000 | الرقم الضريبي: 30012345',
-                      style: pw.TextStyle(fontSize: 7, color: PdfColors.grey700),
+                      [sale['store_phone_snapshot'], sale['store_tax_snapshot']].where((v) => v != null && v.toString().isNotEmpty).join(' | '),
+                      style: const pw.TextStyle(fontSize: 7, color: PdfColors.grey700),
                     ),
                   ],
                 ),
@@ -1059,11 +1105,11 @@ class _WorkerPosScreenState extends State<WorkerPosScreen> {
                 children: [
                   pw.Text(
                     'رقم الفاتورة: $invoice',
-                    style: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold),
+                    style: const pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold),
                   ),
                   pw.Text(
                     'الكاشير: ${widget.user.fullName}',
-                    style: pw.TextStyle(fontSize: 8),
+                    style: const pw.TextStyle(fontSize: 8),
                   ),
                 ],
               ),
@@ -1071,8 +1117,8 @@ class _WorkerPosScreenState extends State<WorkerPosScreen> {
               pw.Row(
                 mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                 children: [
-                  pw.Text('التاريخ: $dateStr', style: pw.TextStyle(fontSize: 8)),
-                  pw.Text('الوقت: $timeStr', style: pw.TextStyle(fontSize: 8)),
+                  pw.Text('التاريخ: $dateStr', style: const pw.TextStyle(fontSize: 8)),
+                  pw.Text('الوقت: $timeStr', style: const pw.TextStyle(fontSize: 8)),
                 ],
               ),
               pw.SizedBox(height: 5),
@@ -1081,7 +1127,7 @@ class _WorkerPosScreenState extends State<WorkerPosScreen> {
               // ===== Table Header =====
               pw.Container(
                 padding: const pw.EdgeInsets.symmetric(vertical: 4),
-                decoration: pw.BoxDecoration(
+                decoration: const pw.BoxDecoration(
                   color: PdfColors.grey200,
                   border: pw.Border(
                     top: pw.BorderSide(color: PdfColors.grey600, width: 0.5),
@@ -1096,7 +1142,7 @@ class _WorkerPosScreenState extends State<WorkerPosScreen> {
                         padding: const pw.EdgeInsets.symmetric(horizontal: 3),
                         child: pw.Text(
                           'الصنف',
-                          style: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold),
+                          style: const pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold),
                         ),
                       ),
                     ),
@@ -1105,7 +1151,7 @@ class _WorkerPosScreenState extends State<WorkerPosScreen> {
                       child: pw.Text(
                         'الكمية',
                         textAlign: pw.TextAlign.center,
-                        style: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold),
+                        style: const pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold),
                       ),
                     ),
                     pw.Expanded(
@@ -1113,7 +1159,7 @@ class _WorkerPosScreenState extends State<WorkerPosScreen> {
                       child: pw.Text(
                         'السعر',
                         textAlign: pw.TextAlign.center,
-                        style: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold),
+                        style: const pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold),
                       ),
                     ),
                     pw.Expanded(
@@ -1121,7 +1167,7 @@ class _WorkerPosScreenState extends State<WorkerPosScreen> {
                       child: pw.Text(
                         'الإجمالي',
                         textAlign: pw.TextAlign.center,
-                        style: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold),
+                        style: const pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold),
                       ),
                     ),
                   ],
@@ -1130,7 +1176,7 @@ class _WorkerPosScreenState extends State<WorkerPosScreen> {
               // ===== Table Rows =====
               ...items.map((item) => pw.Container(
                 padding: const pw.EdgeInsets.symmetric(vertical: 3),
-                decoration: pw.BoxDecoration(
+                decoration: const pw.BoxDecoration(
                   border: pw.Border(
                     bottom: pw.BorderSide(color: PdfColors.grey400, width: 0.3),
                   ),
@@ -1143,7 +1189,7 @@ class _WorkerPosScreenState extends State<WorkerPosScreen> {
                         padding: const pw.EdgeInsets.symmetric(horizontal: 3),
                         child: pw.Text(
                           item.product.name,
-                          style: pw.TextStyle(fontSize: 8),
+                          style: const pw.TextStyle(fontSize: 8),
                           maxLines: 1,
                         ),
                       ),
@@ -1153,23 +1199,23 @@ class _WorkerPosScreenState extends State<WorkerPosScreen> {
                       child: pw.Text(
                         '${item.quantity}',
                         textAlign: pw.TextAlign.center,
-                        style: pw.TextStyle(fontSize: 8),
+                        style: const pw.TextStyle(fontSize: 8),
                       ),
                     ),
                     pw.Expanded(
                       flex: 2,
                       child: pw.Text(
-                        '${item.salePrice.toStringAsFixed(0)}',
+                        item.salePrice.toStringAsFixed(2),
                         textAlign: pw.TextAlign.center,
-                        style: pw.TextStyle(fontSize: 8),
+                        style: const pw.TextStyle(fontSize: 8),
                       ),
                     ),
                     pw.Expanded(
                       flex: 2,
                       child: pw.Text(
-                        '${item.totalPrice.toStringAsFixed(0)}',
+                        item.totalPrice.toStringAsFixed(2),
                         textAlign: pw.TextAlign.center,
-                        style: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold),
+                        style: const pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold),
                       ),
                     ),
                   ],
@@ -1182,27 +1228,31 @@ class _WorkerPosScreenState extends State<WorkerPosScreen> {
               pw.Row(
                 mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                 children: [
-                  pw.Text('عدد الأصناف:', style: pw.TextStyle(fontSize: 8)),
-                  pw.Text('${items.length} ${_tr('مواد', 'items')}', style: pw.TextStyle(fontSize: 8)),
+                  pw.Text('عدد الأصناف:', style: const pw.TextStyle(fontSize: 8)),
+                  pw.Text('${items.length} ${_tr('مواد', 'items')}', style: const pw.TextStyle(fontSize: 8)),
                 ],
               ),
               pw.SizedBox(height: 2),
               pw.Row(
                 mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                 children: [
-                  pw.Text('المجموع الفرعي:', style: pw.TextStyle(fontSize: 8)),
-                  pw.Text('${total.toStringAsFixed(0)} ر.ي', style: pw.TextStyle(fontSize: 8)),
+                  pw.Text('المجموع الفرعي:', style: const pw.TextStyle(fontSize: 8)),
+                  pw.Text('${(adjustment.gross/100).toStringAsFixed(2)} ر.ي', style: const pw.TextStyle(fontSize: 8)),
                 ],
               ),
               pw.SizedBox(height: 2),
               pw.Row(
                 mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                 children: [
-                  pw.Text('الخصم:', style: pw.TextStyle(fontSize: 8)),
-                  pw.Text('0 ر.ي', style: pw.TextStyle(fontSize: 8)),
+                  pw.Text('الخصم:', style: const pw.TextStyle(fontSize: 8)),
+                  pw.Text('${(adjustment.discount/100).toStringAsFixed(2)} ر.ي', style: const pw.TextStyle(fontSize: 8)),
                 ],
               ),
               pw.SizedBox(height: 5),
+              pw.Row(mainAxisAlignment: pw.MainAxisAlignment.spaceBetween, children: [
+                pw.Text('الضريبة:', style: const pw.TextStyle(fontSize: 8)),
+                pw.Text('${(adjustment.tax/100).toStringAsFixed(2)} ر.ي', style: const pw.TextStyle(fontSize: 8)),
+              ]),
               // ===== Total Box =====
               pw.Container(
                 padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 6),
@@ -1215,11 +1265,11 @@ class _WorkerPosScreenState extends State<WorkerPosScreen> {
                   children: [
                     pw.Text(
                       'الإجمالي النهائي:',
-                      style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold),
+                      style: const pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold),
                     ),
                     pw.Text(
-                      '${total.toStringAsFixed(0)} ر.ي',
-                      style: pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold),
+                      '${total.toStringAsFixed(2)} ر.ي',
+                      style: const pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold),
                     ),
                   ],
                 ),
@@ -1229,16 +1279,17 @@ class _WorkerPosScreenState extends State<WorkerPosScreen> {
               pw.Row(
                 mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                 children: [
-                  pw.Text('طريقة الدفع:', style: pw.TextStyle(fontSize: 8)),
-                  pw.Text(payment, style: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold)),
+                  pw.Text('طريقة الدفع:', style: const pw.TextStyle(fontSize: 8)),
+                  pw.SizedBox(width: 5),
+                  pw.Expanded(child: pw.Text(payment, style: const pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold))),
                 ],
               ),
               pw.SizedBox(height: 2),
               pw.Row(
                 mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                 children: [
-                  pw.Text('المبلغ المدفوع:', style: pw.TextStyle(fontSize: 8)),
-                  pw.Text('${total.toStringAsFixed(0)} ر.ي', style: pw.TextStyle(fontSize: 8)),
+                  pw.Text('إجمالي الفاتورة:', style: const pw.TextStyle(fontSize: 8)),
+                  pw.Text('${total.toStringAsFixed(2)} ر.ي', style: const pw.TextStyle(fontSize: 8)),
                 ],
               ),
               pw.SizedBox(height: 6),
@@ -1249,13 +1300,13 @@ class _WorkerPosScreenState extends State<WorkerPosScreen> {
                 child: pw.Column(
                   children: [
                     pw.Text(
-                      'شكراً لزيارتكم! نتمنى لكم يوماً سعيداً',
-                      style: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold),
+                      appearance.footer,
+                      style: const pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold),
                     ),
                     pw.SizedBox(height: 2),
                     pw.Text(
-                      'البضاعة المباعة تُرجع وتُستبدل خلال 3 أيام مع إحضار الفاتورة',
-                      style: pw.TextStyle(fontSize: 7, color: PdfColors.grey700),
+                      appearance.terms,
+                      style: const pw.TextStyle(fontSize: 7, color: PdfColors.grey700),
                     ),
                   ],
                 ),
@@ -1275,7 +1326,7 @@ class _WorkerPosScreenState extends State<WorkerPosScreen> {
                     pw.SizedBox(height: 2),
                     pw.Text(
                       invoice,
-                      style: pw.TextStyle(fontSize: 7, letterSpacing: 1),
+                      style: const pw.TextStyle(fontSize: 7, letterSpacing: 1),
                     ),
                   ],
                 ),
@@ -1300,6 +1351,8 @@ class _WorkerPosScreenState extends State<WorkerPosScreen> {
       appBar: AppBar(
         title: Text(_tr('نقطة البيع', 'Point of Sale')),
         actions: [
+          IconButton(tooltip: 'تعليق السلة', onPressed: _isProcessing||_cartItems.isEmpty?null:_holdCart, icon: const Icon(Icons.pause_circle_outline)),
+          IconButton(tooltip: 'استعادة سلة', onPressed: _isProcessing||_cartItems.isNotEmpty?null:_resumeCart, icon: const Icon(Icons.restore)),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12),
             child: Center(
@@ -1400,7 +1453,7 @@ class _WorkerPosScreenState extends State<WorkerPosScreen> {
     final isOutOfStock = product.quantity <= 0;
 
     return InkWell(
-      onTap: () => _addToCart(product),
+      onTap: () => _addConverted(product),
       borderRadius: BorderRadius.circular(14),
       child: Container(
         decoration: BoxDecoration(
@@ -1422,7 +1475,7 @@ class _WorkerPosScreenState extends State<WorkerPosScreen> {
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Icon(
-                    Icons.toys,
+                    Icons.inventory_2_outlined,
                     size: 26,
                     color: isOutOfStock ? colorScheme.error : colorScheme.primary,
                   ),
@@ -1450,7 +1503,7 @@ class _WorkerPosScreenState extends State<WorkerPosScreen> {
               children: [
                 Expanded(
                   child: Text(
-                    '${product.salePrice.toStringAsFixed(0)}',
+                    product.salePrice.toStringAsFixed(0),
                     style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: colorScheme.primary),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -1553,4 +1606,116 @@ class CartItem {
 
   double get totalPrice => salePrice * quantity;
   double get profit => (salePrice - product.purchasePrice) * quantity;
+}
+
+class _CheckoutResult {
+  final InvoiceLine invoice;
+  final int? cashMinor;
+  final CreditTerms? credit;
+  final String? customerName;
+  const _CheckoutResult(this.invoice, this.cashMinor, [this.credit, this.customerName]);
+}
+
+class _CheckoutDialog extends StatefulWidget {
+  final int subtotal;
+  final bool canAdjust, canSplit, arabic;
+  final String payment;
+  final List<Map<String,Object?>> customers;
+  final int? walletId, initialCustomerId;
+  const _CheckoutDialog({required this.subtotal, required this.canAdjust,
+    required this.canSplit, required this.arabic, required this.payment, required this.customers, this.walletId, this.initialCustomerId});
+  @override
+  State<_CheckoutDialog> createState() => _CheckoutDialogState();
+}
+
+class _CheckoutDialogState extends State<_CheckoutDialog> {
+  String discount = '0', tax = '0', cash = '0';
+  bool discountPercent = false, taxPercent = true, mixed = false;
+  late bool onCredit = widget.initialCustomerId != null;
+  late int? customerId = widget.initialCustomerId;
+  String advanceCash='0',advanceWallet='0';
+  String dueDate=DateTime.now().add(const Duration(days:30)).toIso8601String().substring(0,10);
+  String tr(String ar, String en) => widget.arabic ? ar : en;
+  String amount(int minor) => (minor / 100).toStringAsFixed(2);
+
+  @override
+  Widget build(BuildContext context) {
+    _CheckoutResult? result;
+    String? error;
+    try {
+      final d = discountPercent ? InvoiceRules.percentage(widget.subtotal, discount) : RetailRules.scaled(discount, 2);
+      final net = widget.subtotal - d;
+      final t = taxPercent ? InvoiceRules.percentage(net, tax) : RetailRules.scaled(tax, 2);
+      InvoiceRules.allocate([widget.subtotal], d, t);
+      final invoice = InvoiceLine(widget.subtotal, d, t);
+      final cashMinor = mixed && !onCredit ? RetailRules.scaled(cash, 2) : null;
+      if (cashMinor != null && (cashMinor <= 0 || cashMinor >= invoice.total)) {
+        throw ArgumentError(tr('أدخل مبلغاً نقدياً أكبر من صفر وأقل من الإجمالي', 'Cash must be positive and less than the total'));
+      }
+      CreditTerms? terms;
+      String? customerName;
+      if(onCredit){
+        if(customerId==null)throw ArgumentError(tr('اختر العميل','Select customer'));
+        final wallet=widget.walletId==null?0:RetailRules.scaled(advanceWallet,2);
+        terms=CreditTerms(customerId:customerId!,cashMinor:RetailRules.scaled(advanceCash,2),walletMinor:wallet,walletId:wallet>0?widget.walletId:null,dueDate:dueDate);
+        final debt=terms.debt(invoice.total);
+        final row=widget.customers.singleWhere((r)=>r['id']==customerId);
+        customerName=row['full_name'] as String;
+        if(debt+RetailRules.minor(row['total_debt'] as num? ?? 0)>(row['limit_minor'] as int))throw StateError(tr('الحد الائتماني غير كاف','Insufficient credit limit'));
+      }
+      result = _CheckoutResult(invoice, cashMinor, terms, customerName);
+    } catch (e) {
+      error = '$e';
+    }
+    final confirmed = result;
+    return AlertDialog(
+      title: Text(tr('تأكيد الفاتورة', 'Confirm invoice')),
+      content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text('${tr('المجموع قبل الخصم', 'Subtotal')}: ${amount(widget.subtotal)}'),
+        const SizedBox(height: 8),
+        Text('${tr('الدفع', 'Payment')}: ${widget.payment}'),
+        if (widget.canAdjust) ...[
+          const SizedBox(height: 16),
+          TextFormField(initialValue: discount, keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: InputDecoration(labelText: tr('الخصم', 'Discount'), suffixText: discountPercent ? '%' : tr('مبلغ', 'Amount')),
+            onChanged: (v) => setState(() => discount = v)),
+          SwitchListTile(contentPadding: EdgeInsets.zero, title: Text(tr('خصم نسبي', 'Percentage discount')), value: discountPercent,
+            onChanged: (v) => setState(() => discountPercent = v)),
+          TextFormField(initialValue: tax, keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: InputDecoration(labelText: tr('ضريبة إضافية بعد الخصم', 'Exclusive tax after discount'), suffixText: taxPercent ? '%' : tr('مبلغ', 'Amount')),
+            onChanged: (v) => setState(() => tax = v)),
+          SwitchListTile(contentPadding: EdgeInsets.zero, title: Text(tr('ضريبة نسبية', 'Percentage tax')), value: taxPercent,
+            onChanged: (v) => setState(() => taxPercent = v)),
+        ],
+        if(widget.customers.isNotEmpty) ...[
+          const Divider(),
+          SwitchListTile(contentPadding:EdgeInsets.zero,title:Text(tr('بيع آجل أو بدفعة مقدمة','Credit / deposit sale')),value:onCredit,onChanged:widget.initialCustomerId != null ? null : (v)=>setState(()=>onCredit=v)),
+          if(onCredit) ...[
+            DropdownButtonFormField<int>(isExpanded:true,initialValue:customerId,decoration:InputDecoration(labelText:tr('العميل','Customer')),items:[for(final row in widget.customers) DropdownMenuItem(value:row['id'] as int,child:Text('${row['full_name']} • ${amount(row['limit_minor'] as int)}',overflow:TextOverflow.ellipsis))],onChanged:widget.initialCustomerId != null ? null : (v)=>setState(()=>customerId=v)),
+            TextFormField(initialValue:advanceCash,keyboardType:const TextInputType.numberWithOptions(decimal:true),decoration:InputDecoration(labelText:tr('الدفعة النقدية','Cash deposit')),onChanged:(v)=>setState(()=>advanceCash=v)),
+            if(widget.walletId!=null)TextFormField(initialValue:advanceWallet,keyboardType:const TextInputType.numberWithOptions(decimal:true),decoration:InputDecoration(labelText:tr('دفعة المحفظة المختارة','Selected wallet deposit')),onChanged:(v)=>setState(()=>advanceWallet=v)),
+            TextFormField(initialValue:dueDate,decoration:InputDecoration(labelText:tr('تاريخ الاستحقاق YYYY-MM-DD','Due date YYYY-MM-DD')),onChanged:(v)=>setState(()=>dueDate=v)),
+          ],
+        ],
+        if (widget.canSplit && !onCredit) ...[
+          SwitchListTile(contentPadding: EdgeInsets.zero, title: Text(tr('دفع نقدي + المحفظة المختارة', 'Split cash + selected wallet')), value: mixed,
+            onChanged: (v) => setState(() => mixed = v)),
+          if (mixed) TextFormField(initialValue: cash, keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: InputDecoration(labelText: tr('المبلغ النقدي', 'Cash amount')), onChanged: (v) => setState(() => cash = v)),
+        ],
+        if (error != null) Text(error, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+        if (confirmed != null) ...[
+          const Divider(),
+          if (confirmed.cashMinor != null) Text('${tr('المحفظة', 'Wallet')}: ${amount(confirmed.invoice.total-confirmed.cashMinor!)}'),
+          if(confirmed.credit!=null)Text('${tr('المتبقي الآجل','Credit balance')}: ${amount(confirmed.credit!.debt(confirmed.invoice.total))}'),
+          Text('${tr('الخصم', 'Discount')}: ${amount(confirmed.invoice.discount)}'),
+          Text('${tr('الضريبة', 'Tax')}: ${amount(confirmed.invoice.tax)}'),
+          Text('${tr('الإجمالي المستحق', 'Amount due')}: ${amount(confirmed.invoice.total)}', style: Theme.of(context).textTheme.titleLarge),
+        ],
+      ])),
+      actions: [TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('رجوع', 'Back'))),
+        FilledButton(onPressed: confirmed == null ? null : () => Navigator.pop(context, confirmed), child: Text(tr('إتمام البيع', 'Complete sale')))],
+    );
+  }
 }

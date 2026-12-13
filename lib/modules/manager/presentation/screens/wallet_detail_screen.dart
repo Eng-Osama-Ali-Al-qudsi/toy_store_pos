@@ -1,3 +1,4 @@
+import '../../../../core/theme/retail_design.dart';
 import 'package:flutter/material.dart';
 import '../../../../core/database/database_helper.dart';
 import '../../../../core/localization/app_localizations.dart';
@@ -72,6 +73,7 @@ class _WalletDetailScreenState extends State<WalletDetailScreen> {
             );
             await _loadWalletData();
             if (mounted) {
+              if (!dialogContext.mounted) return;
               Navigator.pop(dialogContext);
               ScaffoldMessenger.of(context).showSnackBar(
                 SnackBar(
@@ -135,6 +137,7 @@ class _WalletDetailScreenState extends State<WalletDetailScreen> {
             );
             await _loadWalletData();
             if (mounted) {
+              if (!dialogContext.mounted) return;
               Navigator.pop(dialogContext);
               ScaffoldMessenger.of(context).showSnackBar(
                 SnackBar(
@@ -174,7 +177,7 @@ class _WalletDetailScreenState extends State<WalletDetailScreen> {
     return Scaffold(
       appBar: AppBar(title: Text(wallet.name)),
       body: _isLoading
-          ? const Center(child: CircularProgressIndicator())
+          ? const RetailStatus.loading()
           : SingleChildScrollView(
         // ✅ Padding سفلي ديناميكي = 16 + ارتفاع شريط النظام + 16 إضافي
         padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + bottomInset + 16),
@@ -204,7 +207,7 @@ class _WalletDetailScreenState extends State<WalletDetailScreen> {
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    '${wallet.currentBalance.toStringAsFixed(0)}',
+                    wallet.currentBalance.toStringAsFixed(0),
                     style: const TextStyle(
                       color: Colors.white,
                       fontSize: 36,
@@ -347,7 +350,7 @@ class _WalletDetailScreenState extends State<WalletDetailScreen> {
           ),
           const SizedBox(height: 4),
           Text(
-            '${value.toStringAsFixed(0)}',
+            value.toStringAsFixed(0),
             style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: colorScheme.onSurface),
           ),
         ],

@@ -1,4 +1,8 @@
+import '../../../../core/theme/retail_design.dart';
 import 'package:flutter/material.dart';
+import 'package:uuid/uuid.dart';
+import '../../../../features/retail/data/purchase_return_repository.dart';
+import '../../../../features/retail/presentation/retail_screens.dart' show retailForm;
 import '../../../../core/database/database_helper.dart';
 import '../../../../core/localization/app_localizations.dart';
 import '../../data/models/user_model.dart';
@@ -25,6 +29,9 @@ class _PurchaseDetailScreenState extends State<PurchaseDetailScreen> {
   SupplierModel? _supplier;
   bool _isLoading = true;
   bool _isProcessing = false;
+  String? _loadError;
+  List<Map<String, Object?>> _returns = [];
+  final _returnRepo = PurchaseReturnRepository();
 
   @override
   void initState() {
@@ -37,21 +44,33 @@ class _PurchaseDetailScreenState extends State<PurchaseDetailScreen> {
   }
 
   Future<void> _loadData() async {
-    setState(() => _isLoading = true);
-    final purchase = await _purchaseRepository.getPurchaseById(widget.purchaseId);
-    final items = await _purchaseRepository.getPurchaseItems(widget.purchaseId);
-    SupplierModel? supplier;
-    if (purchase != null && purchase['supplier_id'] != null) {
-      supplier = await _supplierRepository.getSupplierById(purchase['supplier_id'] as int);
+    if (!mounted) return;
+    setState(() { _isLoading = true; _loadError = null; });
+    try {
+      final purchase = await _purchaseRepository.getPurchaseById(widget.purchaseId);
+      final items = await _purchaseRepository.getPurchaseItems(widget.purchaseId);
+      final returns = await _returnRepo.history(widget.purchaseId);
+      SupplierModel? supplier;
+      if (purchase != null && purchase['supplier_id'] != null) {
+        supplier = await _supplierRepository.getSupplierById(purchase['supplier_id'] as int);
+      }
+      if (!mounted) return;
+      setState(() { _purchase = purchase; _items = items; _supplier = supplier; _returns = returns; });
+    } catch (error) {
+      if (mounted) setState(() => _loadError = '$error');
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
     }
-    if (mounted) {
-      setState(() {
-        _purchase = purchase;
-        _items = items;
-        _supplier = supplier;
-        _isLoading = false;
-      });
-    }
+  }
+
+  Future<void> _returnItem(Map<String, dynamic> item) async {
+    final request = const Uuid().v4();
+    final saved = await retailForm(context, 'إشعار دائن للمورد', {
+      'الكمية':'1', 'السبب':''
+    }, (values) => _returnRepo.creditNote(purchaseId:widget.purchaseId,
+      itemId:item['id'] as int, quantity:int.parse(values['الكمية']!),
+      reason:values['السبب']!, requestId:request));
+    if (saved && mounted) await _loadData();
   }
 
   String _getStatusLabel(String status) {
@@ -87,7 +106,7 @@ class _PurchaseDetailScreenState extends State<PurchaseDetailScreen> {
       ),
     );
 
-    if (confirm != true) return;
+    if (!mounted || confirm != true) return;
 
     setState(() => _isProcessing = true);
 
@@ -132,6 +151,10 @@ class _PurchaseDetailScreenState extends State<PurchaseDetailScreen> {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
 
+    if (_loadError != null) {
+      return Scaffold(appBar: AppBar(), body: Center(child: Column(mainAxisSize: MainAxisSize.min, children: [Text(_loadError!), TextButton(onPressed: _loadData, child: const Text('إعادة المحاولة'))])));
+    }
+
     if (_purchase == null) {
       return Scaffold(
         appBar: AppBar(),
@@ -148,7 +171,7 @@ class _PurchaseDetailScreenState extends State<PurchaseDetailScreen> {
 
     return Scaffold(
       appBar: AppBar(title: Text(_purchase!['purchase_number'] as String? ?? '')),
-      body: SingleChildScrollView(
+      body: RetailFormScroll(
         padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + MediaQuery.of(context).padding.bottom),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -192,7 +215,8 @@ class _PurchaseDetailScreenState extends State<PurchaseDetailScreen> {
                     if (expectedDate != null)
                       _buildInfoRow(context, _tr('الاستلام المتوقع', 'Expected'), '${expectedDate.day}/${expectedDate.month}/${expectedDate.year}'),
                     _buildInfoRow(context, _tr('نوع الدفع', 'Payment'), _purchase!['payment_type'] == 'credit' ? _tr('آجل', 'Credit') : _tr('نقدي', 'Cash')),
-                    _buildInfoRow(context, _tr('الإجمالي', 'Total'), '${_purchase!['total_amount']}', valueColor: colorScheme.primary),
+                    _buildInfoRow(context, _tr('الإجمالي الأصلي', 'Original total'), '${_purchase!['total_amount']}', valueColor: colorScheme.primary),
+                    _buildInfoRow(context, _tr('المتبقي', 'Outstanding'), '${_purchase!['remaining_amount']}'),
                   ],
                 ),
               ),
@@ -205,9 +229,19 @@ class _PurchaseDetailScreenState extends State<PurchaseDetailScreen> {
               margin: const EdgeInsets.only(bottom: 6),
               child: ListTile(
                 title: Text('${_tr('منتج', 'Product')} #${item['product_id']}', style: TextStyle(color: colorScheme.onSurface)),
-                subtitle: Text('${item['quantity']} × ${item['unit_cost']} = ${item['total_cost']}'),
+                subtitle: Text('${item['quantity']} × ${item['unit_cost']} = ${item['total_cost']}${item['lot_number']==null?'':'\nدفعة ${item['lot_number']} • الصلاحية ${item['expires_on']}'}'),
+                trailing: status == 'received' && _purchase!['payment_type'] == 'credit' ? IconButton(tooltip:'مرتجع إلى المورد (خصم من الدين المتبقي)', icon:const Icon(Icons.assignment_return_outlined), onPressed: _isProcessing ? null : () => _returnItem(item)) : null,
               ),
             )),
+            if (_returns.isNotEmpty) ...[
+              const SizedBox(height: 16),
+              Text(_tr('الإشعارات الدائنة', 'Credit notes'), style: Theme.of(context).textTheme.titleMedium),
+              for (final note in _returns) Card(child: ListTile(
+                title: Text('${note['product_name']} × ${note['quantity']}'),
+                subtitle: Text('${note['reason']} • ${note['created_at']}'),
+                trailing: Text('${((note['amount_minor'] as int)/100).toStringAsFixed(2)} ${note['currency']}'),
+              )),
+            ],
             const SizedBox(height: 20),
             // أزرار الإجراءات
             if (status != 'received' && status != 'canceled') ...[

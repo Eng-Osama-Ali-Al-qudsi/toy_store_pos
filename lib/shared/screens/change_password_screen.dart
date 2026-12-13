@@ -1,3 +1,4 @@
+import '../../core/theme/retail_design.dart';
 import 'package:flutter/material.dart';
 import '../../core/rbac/auth/auth_service.dart';
 import '../../modules/manager/data/models/user_model.dart';
@@ -19,7 +20,7 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
   final _confirmPasswordController = TextEditingController();
 
   bool _isLoading = false;
-  bool _obscurePassword = true;
+  final bool _obscurePassword = true;
 
   @override
   void dispose() {
@@ -42,7 +43,8 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
         _newPasswordController.text,
       );
 
-      if (success && mounted) {
+      if (!mounted) return;
+      if (success) {
         _showMessage('تم تغيير كلمة المرور بنجاح');
         final updatedUser = widget.user.copyWith(
           mustChangePassword: false,
@@ -56,7 +58,7 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
         _showMessage('فشل تغيير كلمة المرور');
       }
 
-      setState(() => _isLoading = false);
+      if (mounted) setState(() => _isLoading = false);
     }
   }
 
@@ -73,7 +75,7 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('تغيير كلمة المرور')),
-      body: SingleChildScrollView(
+      body: RetailFormScroll(
         padding: const EdgeInsets.all(24),
         child: Container(
           padding: const EdgeInsets.all(24),

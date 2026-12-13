@@ -1,11 +1,13 @@
+import '../../../../core/store/receipt_presentation.dart';
+import '../../../../shared/screens/receipt_preview_screen.dart';
+import '../../../../core/theme/retail_design.dart';
+import '../../../../core/store/store_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
-import 'package:printing/printing.dart';
 
 import '../../../../core/database/database_helper.dart';
-import '../../../../core/database/database_constants.dart';
 import '../../../../core/localization/app_localizations.dart';
 import '../../../manager/data/models/user_model.dart';
 import '../../../manager/data/repositories/sale_repository.dart';
@@ -156,21 +158,7 @@ class WorkerMySalesScreenState extends State<WorkerMySalesScreen>
   Future<List<Map<String, dynamic>>> _getSaleItemsWithProductDetails(
       int saleId,
       ) async {
-    return DatabaseHelper.instance.rawQuery(
-      '''
-      SELECT
-        si.*,
-        p.name AS product_name,
-        p.sku AS product_sku,
-        p.barcode AS product_barcode
-      FROM ${DatabaseConstants.tableSaleItems} si
-      LEFT JOIN ${DatabaseConstants.tableProducts} p
-        ON p.id = si.product_id
-      WHERE si.sale_id = ?
-      ORDER BY si.id ASC
-      ''',
-      [saleId],
-    );
+    return _saleRepository.getSaleItemsWithProductDetails(saleId);
   }
 
   Future<void> _showSaleDetails(Map<String, dynamic> sale) async {
@@ -223,10 +211,9 @@ class WorkerMySalesScreenState extends State<WorkerMySalesScreen>
     try {
       final pdf = await _buildReceiptPdf(sale, items);
 
-      await Printing.layoutPdf(
-        format: PdfPageFormat.roll80,
-        onLayout: (_) async => pdf.save(),
-      );
+      final bytes = await pdf.save();
+      if (!mounted) return;
+      await Navigator.of(context).push(MaterialPageRoute(builder: (_) => ReceiptPreviewScreen(bytes: bytes, invoice: sale['invoice_number'] as String? ?? '')));
     } catch (e) {
       if (!mounted) return;
 
@@ -256,6 +243,8 @@ class WorkerMySalesScreenState extends State<WorkerMySalesScreen>
     final boldFont = pw.Font.ttf(fontDataBold);
 
     final pdf = pw.Document();
+    final appearance = ReceiptPresentation.fromSale(sale);
+    final logo = await appearance.logoBytes();
 
     final invoice = sale['invoice_number'] as String? ?? '';
     final saleDate =
@@ -291,24 +280,25 @@ class WorkerMySalesScreenState extends State<WorkerMySalesScreen>
               pw.Center(
                 child: pw.Column(
                   children: [
+                    if (logo != null) pw.Image(pw.MemoryImage(logo), width: 45, height: 45, fit: pw.BoxFit.contain) else if (appearance.logoPath.isNotEmpty) pw.Text('الشعار المحفوظ غير متاح', style: const pw.TextStyle(fontSize: 7)),
                     pw.Text(
-                      'بيت الطفل للألعاب',
+                      sale['store_name_snapshot'] as String? ?? '${StoreProvider.current.name} (هوية حالية)' ,
                       style: pw.TextStyle(
-                        fontSize: 16,
+                        fontSize: appearance.headingSize,
                         fontWeight: pw.FontWeight.bold,
                       ),
                     ),
                     pw.SizedBox(height: 2),
                     pw.Text(
-                      'فرع صنعاء - المركز الرئيسي',
-                      style: pw.TextStyle(
+                      sale['store_address_snapshot'] as String? ?? '',
+                      style: const pw.TextStyle(
                         fontSize: 8,
                         color: PdfColors.grey700,
                       ),
                     ),
                     pw.Text(
-                      'هاتف: 770000000 | الرقم الضريبي: 30012345',
-                      style: pw.TextStyle(
+                      [sale['store_phone_snapshot'], sale['store_tax_snapshot']].where((v) => v != null && v.toString().isNotEmpty).join(' | '),
+                      style: const pw.TextStyle(
                         fontSize: 7,
                         color: PdfColors.grey700,
                       ),
@@ -329,14 +319,14 @@ class WorkerMySalesScreenState extends State<WorkerMySalesScreen>
                 children: [
                   pw.Text(
                     'رقم الفاتورة: $invoice',
-                    style: pw.TextStyle(
+                    style: const pw.TextStyle(
                       fontSize: 8,
                       fontWeight: pw.FontWeight.bold,
                     ),
                   ),
                   pw.Text(
                     'الكاشير: $workerName',
-                    style: pw.TextStyle(fontSize: 8),
+                    style: const pw.TextStyle(fontSize: 8),
                   ),
                 ],
               ),
@@ -346,11 +336,11 @@ class WorkerMySalesScreenState extends State<WorkerMySalesScreen>
                 children: [
                   pw.Text(
                     'التاريخ: $dateStr',
-                    style: pw.TextStyle(fontSize: 8),
+                    style: const pw.TextStyle(fontSize: 8),
                   ),
                   pw.Text(
                     'الوقت: $timeStr',
-                    style: pw.TextStyle(fontSize: 8),
+                    style: const pw.TextStyle(fontSize: 8),
                   ),
                 ],
               ),
@@ -376,7 +366,7 @@ class WorkerMySalesScreenState extends State<WorkerMySalesScreen>
                         const pw.EdgeInsets.symmetric(horizontal: 3),
                         child: pw.Text(
                           'الصنف',
-                          style: pw.TextStyle(
+                          style: const pw.TextStyle(
                             fontSize: 8,
                             fontWeight: pw.FontWeight.bold,
                           ),
@@ -388,7 +378,7 @@ class WorkerMySalesScreenState extends State<WorkerMySalesScreen>
                       child: pw.Text(
                         'الكمية',
                         textAlign: pw.TextAlign.center,
-                        style: pw.TextStyle(
+                        style: const pw.TextStyle(
                           fontSize: 8,
                           fontWeight: pw.FontWeight.bold,
                         ),
@@ -399,7 +389,7 @@ class WorkerMySalesScreenState extends State<WorkerMySalesScreen>
                       child: pw.Text(
                         'السعر',
                         textAlign: pw.TextAlign.center,
-                        style: pw.TextStyle(
+                        style: const pw.TextStyle(
                           fontSize: 8,
                           fontWeight: pw.FontWeight.bold,
                         ),
@@ -410,7 +400,7 @@ class WorkerMySalesScreenState extends State<WorkerMySalesScreen>
                       child: pw.Text(
                         'الإجمالي',
                         textAlign: pw.TextAlign.center,
-                        style: pw.TextStyle(
+                        style: const pw.TextStyle(
                           fontSize: 8,
                           fontWeight: pw.FontWeight.bold,
                         ),
@@ -450,7 +440,7 @@ class WorkerMySalesScreenState extends State<WorkerMySalesScreen>
                           const pw.EdgeInsets.symmetric(horizontal: 3),
                           child: pw.Text(
                             productName,
-                            style: pw.TextStyle(fontSize: 8),
+                            style: const pw.TextStyle(fontSize: 8),
                             maxLines: 2,
                           ),
                         ),
@@ -460,23 +450,23 @@ class WorkerMySalesScreenState extends State<WorkerMySalesScreen>
                         child: pw.Text(
                           '$qty',
                           textAlign: pw.TextAlign.center,
-                          style: pw.TextStyle(fontSize: 8),
+                          style: const pw.TextStyle(fontSize: 8),
                         ),
                       ),
                       pw.Expanded(
                         flex: 2,
                         child: pw.Text(
-                          unitPrice.toStringAsFixed(0),
+                          unitPrice.toStringAsFixed(2),
                           textAlign: pw.TextAlign.center,
-                          style: pw.TextStyle(fontSize: 8),
+                          style: const pw.TextStyle(fontSize: 8),
                         ),
                       ),
                       pw.Expanded(
                         flex: 2,
                         child: pw.Text(
-                          itemTotal.toStringAsFixed(0),
+                          itemTotal.toStringAsFixed(2),
                           textAlign: pw.TextAlign.center,
-                          style: pw.TextStyle(
+                          style: const pw.TextStyle(
                             fontSize: 8,
                             fontWeight: pw.FontWeight.bold,
                           ),
@@ -492,11 +482,11 @@ class WorkerMySalesScreenState extends State<WorkerMySalesScreen>
                 children: [
                   pw.Text(
                     'عدد الأصناف:',
-                    style: pw.TextStyle(fontSize: 8),
+                    style: const pw.TextStyle(fontSize: 8),
                   ),
                   pw.Text(
                     '${items.length} مواد',
-                    style: pw.TextStyle(fontSize: 8),
+                    style: const pw.TextStyle(fontSize: 8),
                   ),
                 ],
               ),
@@ -505,16 +495,18 @@ class WorkerMySalesScreenState extends State<WorkerMySalesScreen>
                 mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                 children: [
                   pw.Text(
-                    'المجموع الفرعي:',
-                    style: pw.TextStyle(fontSize: 8),
+                    'المجموع قبل الخصم والضريبة:',
+                    style: const pw.TextStyle(fontSize: 8),
                   ),
                   pw.Text(
-                    '${total.toStringAsFixed(0)} ر.ي',
-                    style: pw.TextStyle(fontSize: 8),
+                    '${((sale['subtotal'] as num?) ?? total).toStringAsFixed(2)} ر.ي',
+                    style: const pw.TextStyle(fontSize: 8),
                   ),
                 ],
               ),
               pw.SizedBox(height: 5),
+              pw.Text('خصم: ${((sale['discount'] as num?) ?? 0).toStringAsFixed(2)} ر.ي', style: const pw.TextStyle(fontSize: 8)),
+              pw.Text('ضريبة: ${((sale['tax_amount'] as num?) ?? 0).toStringAsFixed(2)} ر.ي', style: const pw.TextStyle(fontSize: 8)),
               pw.Container(
                 padding: const pw.EdgeInsets.symmetric(
                   horizontal: 8,
@@ -532,14 +524,14 @@ class WorkerMySalesScreenState extends State<WorkerMySalesScreen>
                   children: [
                     pw.Text(
                       'الإجمالي النهائي:',
-                      style: pw.TextStyle(
+                      style: const pw.TextStyle(
                         fontSize: 11,
                         fontWeight: pw.FontWeight.bold,
                       ),
                     ),
                     pw.Text(
-                      '${total.toStringAsFixed(0)} ر.ي',
-                      style: pw.TextStyle(
+                      '${total.toStringAsFixed(2)} ر.ي',
+                      style: const pw.TextStyle(
                         fontSize: 12,
                         fontWeight: pw.FontWeight.bold,
                       ),
@@ -553,13 +545,13 @@ class WorkerMySalesScreenState extends State<WorkerMySalesScreen>
                 children: [
                   pw.Text(
                     'طريقة الدفع:',
-                    style: pw.TextStyle(fontSize: 8),
+                    style: const pw.TextStyle(fontSize: 8),
                   ),
                   pw.Text(
-                    isCash
+                    paymentMethod=='mixed' ? 'مختلط: نقد ${sale['cash_paid']} + محفظة ${sale['wallet_paid']}' : isCash
                         ? 'نقداً'
                         : 'محفظة${walletName != null ? ' ($walletName)' : ''}',
-                    style: pw.TextStyle(
+                    style: const pw.TextStyle(
                       fontSize: 8,
                       fontWeight: pw.FontWeight.bold,
                     ),
@@ -577,9 +569,11 @@ class WorkerMySalesScreenState extends State<WorkerMySalesScreen>
               pw.Center(
                 child: pw.Column(
                   children: [
+                    if (appearance.historicalUnknown) pw.Text('لم تحفظ إعدادات تصميم هذه الفاتورة تاريخيًا',style:const pw.TextStyle(fontSize:7)),
+                    if (appearance.terms.isNotEmpty) pw.Text(appearance.terms,style:const pw.TextStyle(fontSize:7),textAlign:pw.TextAlign.center),
                     pw.Text(
-                      'شكراً لزيارتكم! نتمنى لكم يوماً سعيداً',
-                      style: pw.TextStyle(
+                      appearance.footer,
+                      style: const pw.TextStyle(
                         fontSize: 8,
                         fontWeight: pw.FontWeight.bold,
                       ),
@@ -595,7 +589,7 @@ class WorkerMySalesScreenState extends State<WorkerMySalesScreen>
                     pw.SizedBox(height: 2),
                     pw.Text(
                       invoice,
-                      style: pw.TextStyle(
+                      style: const pw.TextStyle(
                         fontSize: 7,
                         letterSpacing: 1,
                       ),
@@ -635,7 +629,7 @@ class WorkerMySalesScreenState extends State<WorkerMySalesScreen>
         ],
       ),
       body: _isLoading
-          ? const Center(child: CircularProgressIndicator())
+          ? const RetailStatus.loading()
           : FadeTransition(
         opacity: _fadeAnimation,
         child: SlideTransition(
@@ -968,6 +962,7 @@ class WorkerMySalesScreenState extends State<WorkerMySalesScreen>
                     _buildPaymentChip(
                       context,
                       isCash: isCash,
+                      isMixed: paymentMethod == 'mixed',
                     ),
                     if (!isCash &&
                         walletName != null &&
@@ -1022,6 +1017,7 @@ class WorkerMySalesScreenState extends State<WorkerMySalesScreen>
   Widget _buildPaymentChip(
       BuildContext context, {
         required bool isCash,
+        required bool isMixed,
       }) {
     final colorScheme = Theme.of(context).colorScheme;
     final color = isCash ? colorScheme.primary : colorScheme.secondary;
@@ -1047,7 +1043,7 @@ class WorkerMySalesScreenState extends State<WorkerMySalesScreen>
           ),
           const SizedBox(width: 5),
           Text(
-            isCash ? _tr('نقداً', 'Cash') : _tr('محفظة', 'Wallet'),
+            isMixed ? _tr('مختلط', 'Mixed') : isCash ? _tr('نقداً', 'Cash') : _tr('محفظة', 'Wallet'),
             style: TextStyle(
               color: color,
               fontSize: 11,
@@ -1253,6 +1249,7 @@ class _SaleDetailsSheet extends StatelessWidget {
                       context,
                       workerName: workerName,
                       isCash: isCash,
+                      isMixed: paymentMethod == 'mixed',
                       walletName: walletName,
                       walletNumber: walletNumber,
                     ),
@@ -1341,6 +1338,7 @@ class _SaleDetailsSheet extends StatelessWidget {
       BuildContext context, {
         required String workerName,
         required bool isCash,
+        required bool isMixed,
         String? walletName,
         String? walletNumber,
       }) {
@@ -1370,10 +1368,14 @@ class _SaleDetailsSheet extends StatelessWidget {
                 ? Icons.payments_outlined
                 : Icons.account_balance_wallet_outlined,
             label: _tr(context, 'طريقة الدفع', 'Payment Method'),
-            value: isCash
+            value: isMixed ? _tr(context, 'مختلط', 'Mixed') : isCash
                 ? _tr(context, 'نقداً', 'Cash')
                 : _tr(context, 'محفظة', 'Wallet'),
           ),
+          if (isMixed) ...[
+            const SizedBox(height: 8),
+            Text('Cash / نقد: ${sale['cash_paid']} • Wallet / محفظة: ${sale['wallet_paid']}'),
+          ],
           if (!isCash &&
               walletName != null &&
               walletName.trim().isNotEmpty) ...[

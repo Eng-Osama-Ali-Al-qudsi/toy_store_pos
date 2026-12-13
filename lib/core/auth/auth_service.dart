@@ -1,3 +1,4 @@
+import 'login_throttle.dart';
 import '../database/database_helper.dart';
 import '../database/database_constants.dart';
 import '../../modules/manager/data/models/user_model.dart';
@@ -11,8 +12,9 @@ class AuthService {
   final DatabaseHelper _dbHelper = DatabaseHelper.instance;
   final SessionManager _sessionManager = SessionManager.instance;
 
-  Future<AuthResult> login(String username, String password) async {
+  Future<AuthResult> login(String username, String password, {String? expectedRole}) async {
     try {
+      await LoginThrottle.reserve(username);
       final users = await _dbHelper.query(
         DatabaseConstants.tableUsers,
         where: 'username = ?',
@@ -24,18 +26,21 @@ class AuthService {
       }
 
       final user = UserModel.fromMap(users.first);
+      if (expectedRole != null && user.role != expectedRole) return AuthResult.failure('نوع الحساب غير مطابق للدخول المحدد');
 
       if (!user.isActive) {
         return AuthResult.failure('هذا الحساب معطل، تواصل مع المدير');
       }
 
-      if (!PasswordHasher.verifyPassword(password, user.passwordHash)) {
+      if (!await PasswordHasher.verifyAsync(password, user.passwordHash)) {
         return AuthResult.failure('كلمة المرور غير صحيحة');
       }
 
+      final upgraded = PasswordHasher.needsUpgrade(user.passwordHash) ? await PasswordHasher.hashAsync(password) : null;
       await _dbHelper.update(
         DatabaseConstants.tableUsers,
         {
+          if(upgraded!=null)'password_hash':upgraded,
           'last_login_at': DateTime.now().toIso8601String(),
           'updated_at': DateTime.now().toIso8601String(),
         },
@@ -43,16 +48,18 @@ class AuthService {
         whereArgs: [user.id],
       );
 
-      await _sessionManager.saveSession(user);
+      final authenticated = upgraded==null?user:user.copyWith(passwordHash:upgraded);
+      await LoginThrottle.success(username);
+      await _sessionManager.saveSession(authenticated);
 
-      return AuthResult.success(user);
+      return AuthResult.success(authenticated);
     } catch (e) {
       return AuthResult.failure('فشل تسجيل الدخول: $e');
     }
   }
 
   Future<void> logout() async {
-    await _sessionManager.clearSession();
+    await _sessionManager.endSession();
   }
 
   Future<UserModel?> getCurrentUser() async {
@@ -83,7 +90,7 @@ class AuthService {
       final user = UserModel(
         uuid: 'manager-${DateTime.now().millisecondsSinceEpoch}',
         username: username,
-        passwordHash: PasswordHasher.hashPassword(password),
+        passwordHash: await PasswordHasher.hashAsync(password),
         fullName: fullName,
         phone: phone,
         email: email,
@@ -108,10 +115,12 @@ class AuthService {
 
   Future<bool> changePassword(int userId, String newPassword) async {
     try {
+      final current=await _sessionManager.getCurrentUser();
+      if(current==null || current.id!=userId || newPassword.length<6)return false;
       final result = await _dbHelper.update(
         DatabaseConstants.tableUsers,
         {
-          'password_hash': PasswordHasher.hashPassword(newPassword),
+          'password_hash': await PasswordHasher.hashAsync(newPassword),
           'must_change_password': 0,
           'updated_at': DateTime.now().toIso8601String(),
         },

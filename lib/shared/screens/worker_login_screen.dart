@@ -34,6 +34,7 @@ class _WorkerLoginScreenState extends State<WorkerLoginScreen> {
       final result = await _authService.login(
         _usernameController.text.trim(),
         _passwordController.text,
+        expectedRole: 'worker',
       );
 
       if (result.success && result.user != null && mounted) {
@@ -93,7 +94,9 @@ class _WorkerLoginScreenState extends State<WorkerLoginScreen> {
         ),
         child: SafeArea(
           child: Center(
-            child: SingleChildScrollView(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 480),
+              child: SingleChildScrollView(
               padding: const EdgeInsets.all(24),
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
@@ -105,7 +108,7 @@ class _WorkerLoginScreenState extends State<WorkerLoginScreen> {
                       color: Colors.white,
                       borderRadius: BorderRadius.circular(22),
                     ),
-                    child: const Icon(Icons.person, size: 45, color: Color(0xFF2196F3)),
+                    child: Icon(Icons.person, size: 45, color: colorScheme.primary),
                   ),
                   const SizedBox(height: 20),
                   Text(
@@ -164,7 +167,7 @@ class _WorkerLoginScreenState extends State<WorkerLoginScreen> {
                           ElevatedButton(
                             onPressed: _isLoading ? null : _handleLogin,
                             style: ElevatedButton.styleFrom(
-                              backgroundColor: const Color(0xFF2196F3),
+                              backgroundColor: colorScheme.primary,
                               foregroundColor: Colors.white,
                               padding: const EdgeInsets.symmetric(vertical: 16),
                               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
@@ -194,7 +197,7 @@ class _WorkerLoginScreenState extends State<WorkerLoginScreen> {
             ),
           ),
         ),
-      ),
+      )),
     );
   }
 }

@@ -1,3 +1,9 @@
+import '../../../../core/theme/retail_design.dart';
+import 'package:provider/provider.dart';
+import '../../../../core/store/store_profile.dart';
+import '../../../../core/store/store_provider.dart';
+import '../../../../core/store/brand_logo.dart';
+import '../../../../features/retail/presentation/customer_screen.dart';
 import 'package:flutter/material.dart';
 
 import '../../../../core/database/database_helper.dart';
@@ -33,12 +39,17 @@ class _HomeScreenState extends State<HomeScreen> {
   Map<String, dynamic>? _inventoryReport;
   Map<String, dynamic>? _walletsReport;
 
+  int _periodDays = 1;
+  int _loadGeneration = 0;
+  Map<String,dynamic>? _previousSales;
+  List<Map<String,dynamic>> _trend = [];
   bool _isLoading = true;
   bool _hasError = false;
 
   @override
   void initState() {
     super.initState();
+    _periodDays = context.read<StoreProvider>().profile.defaultPeriod;
     _loadData();
   }
 
@@ -53,12 +64,6 @@ class _HomeScreenState extends State<HomeScreen> {
     return '$formatted ${_tr('ر.ي', 'YER')}';
   }
 
-  String _number(dynamic value) {
-    final amount = (value as num?)?.toDouble() ?? 0;
-    return amount.toStringAsFixed(
-      amount.truncateToDouble() == amount ? 0 : 2,
-    );
-  }
 
   String _todayLabel() {
     final now = DateTime.now();
@@ -68,6 +73,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _loadData() async {
+    final generation = ++_loadGeneration;
     if (mounted) {
       setState(() {
         _isLoading = true;
@@ -77,8 +83,11 @@ class _HomeScreenState extends State<HomeScreen> {
 
     try {
       final now = DateTime.now();
-      final startOfDay = DateTime(now.year, now.month, now.day);
-      final endOfDay = DateTime(now.year, now.month, now.day, 23, 59, 59);
+      final today = DateTime(now.year, now.month, now.day);
+      final startOfDay = DateTime(today.year,today.month,today.day-_periodDays+1);
+      final endOfDay = DateTime(now.year, now.month, now.day, 23, 59, 59,999,999);
+      final previousStart=DateTime(startOfDay.year,startOfDay.month,startOfDay.day-_periodDays);
+      final previousEnd=startOfDay.subtract(const Duration(microseconds:1));
 
       final salesReport = await _reportRepository.getSalesReport(
         startDate: startOfDay,
@@ -90,14 +99,18 @@ class _HomeScreenState extends State<HomeScreen> {
         endDate: endOfDay,
       );
 
+      final previous=await _reportRepository.getSalesReport(startDate:previousStart,endDate:previousEnd);
+      final trend=await _reportRepository.getDailySalesTrend(startDate:startOfDay,endDate:endOfDay);
       final cashboxReport = await _reportRepository.getCashboxReport();
       final inventoryReport = await _reportRepository.getInventoryReport();
       final walletsReport = await _reportRepository.getWalletsReport();
 
-      if (!mounted) return;
+      if (!mounted || generation != _loadGeneration) return;
 
       setState(() {
         _salesReport = salesReport;
+        _previousSales = previous;
+        _trend = trend;
         _profitReport = profitReport;
         _cashboxReport = cashboxReport;
         _inventoryReport = inventoryReport;
@@ -105,7 +118,7 @@ class _HomeScreenState extends State<HomeScreen> {
         _isLoading = false;
       });
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || generation != _loadGeneration) return;
 
       setState(() {
         _isLoading = false;
@@ -162,7 +175,7 @@ class _HomeScreenState extends State<HomeScreen> {
           const SizedBox(width: 4),
         ],
       ),
-      body: _buildBody(context),
+      body: RetailWorkspace(child:_buildBody(context)),
     );
   }
 
@@ -175,6 +188,7 @@ class _HomeScreenState extends State<HomeScreen> {
       return _buildErrorState(context);
     }
 
+    final profile = context.watch<StoreProvider>().profile;
     return RefreshIndicator(
       onRefresh: _loadData,
       child: ListView(
@@ -186,11 +200,15 @@ class _HomeScreenState extends State<HomeScreen> {
           22 + MediaQuery.of(context).padding.bottom,
         ),
         children: [
+          Wrap(spacing:8,children:[for(final days in StoreProfile.periodDays) ChoiceChip(labelStyle: TextStyle(color: RetailDesign.inkOn(_periodDays==days ? RetailDesign.selectionSurface(Theme.of(context).colorScheme.surface, RetailDesign.readableOn(Theme.of(context).colorScheme.primary, Theme.of(context).colorScheme.surface)) : Theme.of(context).colorScheme.surface)),label:Text(days==1?_tr('اليوم','Today'):'$days ${_tr('يوم','days')}',style:TextStyle(color:RetailDesign.inkOn(_periodDays==days?RetailDesign.selectionSurface(Theme.of(context).colorScheme.surface,RetailDesign.readableOn(Theme.of(context).colorScheme.primary,Theme.of(context).colorScheme.surface)):Theme.of(context).colorScheme.surface))),selected:_periodDays==days,onSelected:(selected){if(selected&&_periodDays!=days){setState(()=>_periodDays=days);_loadData();}})]),
+          const SizedBox(height:12),
           _buildWelcomeCard(context),
+          const SizedBox(height:12),
+          if (profile.showTrend && profile.visibleMetrics.contains('sales')) _buildTrend(context),
           const SizedBox(height: 18),
           _buildSectionTitle(
             context,
-            title: _tr('ملخص اليوم', 'Today Summary'),
+            title: _tr('ملخص الفترة والأرصدة الحالية', 'Period and current balances'),
             icon: Icons.insights_outlined,
           ),
           const SizedBox(height: 10),
@@ -214,6 +232,26 @@ class _HomeScreenState extends State<HomeScreen> {
         ],
       ),
     );
+  }
+
+  Widget _buildTrend(BuildContext context) {
+    final current=(_salesReport?['total_sales'] as num?)?.toDouble()??0;
+    final previous=(_previousSales?['total_sales'] as num?)?.toDouble()??0;
+    final maxValue=_trend.fold<double>(0,(max,row){final amount=(row['total_sales'] as num).toDouble().abs();return amount>max?amount:max;});
+    return Card(child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+      Text(_tr('المقارنة مع الفترة السابقة','Previous period comparison'),style:Theme.of(context).textTheme.titleMedium),
+      Text('${_tr('السابقة','Previous')}: ${_money(previous)}'),
+      Text('${_tr('التغير','Change')}: ${_money(current-previous)}'),
+      if(previous>0) Text('${((current-previous)/previous*100).toStringAsFixed(1)}%'),
+      const SizedBox(height:12),
+      if(_trend.isEmpty) Text(_tr('لا توجد فواتير في الفترة','No invoices in period')),
+      if(_trend.isNotEmpty) RetailTrend(values: [for(final row in _trend.reversed.take(14).toList().reversed) (row['total_sales'] as num).toDouble()], label: _tr('اتجاه المبيعات للأيام المعروضة','Sales trend for displayed days')),
+      for(final row in _trend.reversed.take(14)) Padding(padding:const EdgeInsets.symmetric(vertical:5),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+        Wrap(alignment:WrapAlignment.spaceBetween,spacing:12,children:[Text('${row['date']}'),Text(_money(row['total_sales']))]),
+        const SizedBox(height:3),LinearProgressIndicator(value:maxValue==0?0.0:(row['total_sales'] as num).toDouble().abs()/maxValue),
+      ])),
+      if(_trend.length>14) Text(_tr('آخر 14 يوماً بها مبيعات؛ الإجمالي يشمل الفترة كاملة','Latest 14 sales days; total covers full period')),
+    ])));
   }
 
   Widget _buildLoadingState(BuildContext context) {
@@ -308,6 +346,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _buildWelcomeCard(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+    final profile = context.watch<StoreProvider>().profile;
     final sales = _salesReport ?? {};
 
     final totalSales = (sales['total_sales'] as num?)?.toDouble() ?? 0;
@@ -345,11 +384,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   color: Colors.white.withValues(alpha: 0.15),
                   borderRadius: BorderRadius.circular(16),
                 ),
-                child: const Icon(
-                  Icons.dashboard_rounded,
-                  color: Colors.white,
-                  size: 26,
-                ),
+                child: const BrandLogo(size:42,color:Colors.white),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -369,8 +404,8 @@ class _HomeScreenState extends State<HomeScreen> {
                     const SizedBox(height: 3),
                     Text(
                       _tr(
-                        'نظرة سريعة على أداء اليوم',
-                        'A quick look at today\'s performance',
+                        '${profile.name} • مدير',
+                        '${profile.name} • Manager',
                       ),
                       style: TextStyle(
                         color: Colors.white.withValues(alpha: 0.80),
@@ -383,9 +418,10 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ],
           ),
+          if (profile.visibleMetrics.contains('sales')) ...[
           const SizedBox(height: 20),
           Text(
-            _tr('مبيعات اليوم', 'Today Sales'),
+            _tr('إجمالي الفواتير بعد المرتجعات (شامل الضريبة)', 'Invoice totals after returns (incl. tax)'),
             style: TextStyle(
               color: Colors.white.withValues(alpha: 0.78),
               fontSize: 11,
@@ -403,9 +439,11 @@ class _HomeScreenState extends State<HomeScreen> {
               fontWeight: FontWeight.w900,
             ),
           ),
+          ],
           const SizedBox(height: 14),
           Row(
             children: [
+              if (profile.visibleMetrics.contains('invoices')) ...[
               Expanded(
                 child: _buildHeroStat(
                   icon: Icons.receipt_long_rounded,
@@ -414,6 +452,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ),
               const SizedBox(width: 8),
+              ],
               Expanded(
                 child: _buildHeroStat(
                   icon: Icons.calendar_today_outlined,
@@ -495,18 +534,18 @@ class _HomeScreenState extends State<HomeScreen> {
           child: Icon(
             icon,
             size: 18,
-            color: colorScheme.primary,
+            color: RetailDesign.readableOn(colorScheme.primary, colorScheme.surface),
           ),
         ),
         const SizedBox(width: 9),
-        Text(
+        Expanded(child:Text(
           title,
           style: TextStyle(
             color: colorScheme.onSurface,
             fontSize: 16,
             fontWeight: FontWeight.w900,
           ),
-        ),
+        )),
       ],
     );
   }
@@ -517,33 +556,41 @@ class _HomeScreenState extends State<HomeScreen> {
     final inventory = _inventoryReport ?? {};
     final wallets = _walletsReport ?? {};
 
-    final items = <_SummaryItem>[
-      _SummaryItem(
+    final profile = context.watch<StoreProvider>().profile;
+    final sales = _salesReport ?? {};
+    final available = <String,_SummaryItem>{
+      'receivables': _SummaryItem(label:_tr('الديون الجديدة القائمة (الآن)','New receivables (current)'),value:(sales['credit_balances'] as List? ?? []).isEmpty?'0':(sales['credit_balances'] as List).map((r)=>'${(r['outstanding_minor'] as int)/100} ${r['currency']}').join(' • '),icon:Icons.account_balance_outlined),
+      'sales': _SummaryItem(label:_tr('الفواتير بعد المرتجعات','Invoice totals after returns'),value:_money(sales['total_sales']),icon:Icons.receipt_long_outlined),
+      'invoices': _SummaryItem(label:_tr('عدد الفواتير','Invoices'),value:'${sales['invoice_count'] ?? 0}',icon:Icons.receipt_outlined),
+      'expenses': _SummaryItem(label:_tr('المصروفات','Expenses'),value:_money(profit['total_expenses']),icon:Icons.money_off_outlined),
+      'profit': _SummaryItem(
         label: _tr('الأرباح', 'Profits'),
         value: _money(profit['net_profit']),
         icon: Icons.savings_outlined,
       ),
-      _SummaryItem(
+      'cashbox': _SummaryItem(
         label: _tr('رصيد الخزنة', 'Cashbox'),
         value: _money(cashbox['current_balance']),
         icon: Icons.account_balance_wallet_outlined,
       ),
-      _SummaryItem(
+      'wallets': _SummaryItem(
         label: _tr('رصيد المحافظ', 'Wallets'),
         value: _money(wallets['total_wallet_balance']),
         icon: Icons.wallet_outlined,
       ),
-      _SummaryItem(
+      'inventory': _SummaryItem(
         label: _tr('قيمة المخزون', 'Inventory'),
         value: _money(inventory['inventory_value']),
         icon: Icons.inventory_2_outlined,
       ),
-    ];
+    };
+    final items = [for (final key in profile.visibleMetrics) available[key]!];
+    if (items.isEmpty) return Text(_tr('المؤشرات مخفية من إعدادات العرض','Metrics hidden in display settings'));
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final columns = constraints.maxWidth >= 720 ? 4 : 2;
-        const spacing = 10.0;
+        final columns = RetailDesign.gridColumns(constraints.maxWidth);
+        const spacing = RetailDesign.gap;
         final itemWidth =
             (constraints.maxWidth - spacing * (columns - 1)) / columns;
 
@@ -574,7 +621,7 @@ class _HomeScreenState extends State<HomeScreen> {
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: colorScheme.surface,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(context.watch<StoreProvider>().profile.cardRadius.toDouble()),
         border: Border.all(
           color: colorScheme.outline.withValues(alpha: 0.08),
         ),
@@ -598,7 +645,7 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
             child: Icon(
               item.icon,
-              color: colorScheme.primary,
+              color: RetailDesign.readableOn(colorScheme.primary, colorScheme.surface),
               size: 20,
             ),
           ),
@@ -617,10 +664,8 @@ class _HomeScreenState extends State<HomeScreen> {
           const SizedBox(height: 10),
           Text(
             item.value,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              color: colorScheme.primary,
+              color: colorScheme.onSurface,
               fontSize: 16,
               fontWeight: FontWeight.w900,
             ),
@@ -631,53 +676,57 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _buildQuickActions(BuildContext context) {
-    final actions = <_DashboardAction>[
-      _DashboardAction(
+    final profile = context.watch<StoreProvider>().profile;
+    final available = <String,_DashboardAction>{
+      'purchases': _DashboardAction(
         title: _tr('المشتريات', 'Purchases'),
         icon: Icons.local_shipping_outlined,
         screen: PurchasesScreen(user: widget.user),
       ),
-      _DashboardAction(
+      'suppliers': _DashboardAction(
         title: _tr('الموردين', 'Suppliers'),
         icon: Icons.store_outlined,
         screen: SuppliersScreen(user: widget.user),
       ),
-      _DashboardAction(
+      'expenses': _DashboardAction(
         title: _tr('المصروفات', 'Expenses'),
         icon: Icons.money_off_csred_outlined,
         screen: ExpensesScreen(user: widget.user),
       ),
-      _DashboardAction(
+      'cashbox': _DashboardAction(
         title: _tr('الخزنة', 'Cashbox'),
         icon: Icons.savings_outlined,
         screen: CashboxScreen(user: widget.user),
       ),
-      _DashboardAction(
+      'wallets': _DashboardAction(
         title: _tr('المحافظ', 'Wallets'),
         icon: Icons.wallet_outlined,
         screen: WalletsScreen(user: widget.user),
       ),
-      _DashboardAction(
+      'employees': _DashboardAction(
         title: _tr('الموظفون', 'Employees'),
         icon: Icons.people_alt_outlined,
         screen: UsersScreen(user: widget.user),
       ),
-      _DashboardAction(
+      'reports': _DashboardAction(
         title: _tr('التقارير', 'Reports'),
         icon: Icons.bar_chart_rounded,
         screen: ReportsScreen(user: widget.user),
       ),
-      _DashboardAction(
+      'attendance': _DashboardAction(
         title: _tr('الحضور', 'Attendance'),
         icon: Icons.access_time_rounded,
         screen: AttendanceScreen(user: widget.user),
       ),
-      _DashboardAction(
+      'settings': _DashboardAction(
         title: _tr('الإعدادات', 'Settings'),
         icon: Icons.settings_outlined,
         screen: SettingsScreen(user: widget.user),
       ),
-    ];
+      'customers': _DashboardAction(title:_tr('العملاء','Customers'),icon:Icons.people_outline,screen:RetailCustomersScreen(user:widget.user)),
+    };
+    final actions = [for (final key in profile.visibleShortcuts) available[key]!];
+    if(actions.isEmpty)return Text(_tr('الاختصارات مخفية من إعدادات العرض','Shortcuts hidden in display settings'));
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -686,9 +735,9 @@ class _HomeScreenState extends State<HomeScreen> {
             ? 5
             : width >= 520
             ? 4
-            : 3;
+            : width >= 340 ? 3 : 2;
 
-        const spacing = 10.0;
+        const spacing = RetailDesign.gap;
         final itemWidth =
             (width - spacing * (columns - 1)) / columns;
 
@@ -746,7 +795,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
                 child: Icon(
                   action.icon,
-                  color: colorScheme.primary,
+                  color: RetailDesign.readableOn(colorScheme.primary, colorScheme.surface),
                   size: 22,
                 ),
               ),

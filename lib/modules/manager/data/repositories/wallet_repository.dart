@@ -1,3 +1,8 @@
+import '../../../../features/retail/data/journal_repository.dart';
+import '../../../../features/retail/domain/journal_rules.dart';
+import '../../../../features/retail/data/retail_repository.dart';
+import '../../../../features/retail/domain/retail_rules.dart';
+import '../../../../core/rbac/permission.dart';
 import 'package:uuid/uuid.dart';
 import '../../../../core/database/database_helper.dart';
 import '../../../../core/database/database_constants.dart';
@@ -39,33 +44,38 @@ class WalletRepository {
   }
 
   Future<int> addWallet(WalletModel wallet) async {
+    return _dbHelper.transaction((tx) async {
+    final actor=await RetailRepository.require(tx,Permission.manageWallets);
+    RetailRules.minor(wallet.initialBalance);
     final walletWithUuid = wallet.copyWith(
       uuid: wallet.uuid.isEmpty ? _uuid.v4() : wallet.uuid,
       currentBalance: wallet.initialBalance,
       createdAt: DateTime.now(),
       updatedAt: DateTime.now(),
     );
-    return await _dbHelper.insert(
-      DatabaseConstants.tableWallets,
-      walletWithUuid.toDatabaseMap(),
-    );
+    final id=await tx.insert(DatabaseConstants.tableWallets,walletWithUuid.toDatabaseMap());
+    final amount=RetailRules.minor(wallet.initialBalance);
+    if(amount>0)await JournalRepository.post(tx,source:'wallet_opening',sourceId:id,actor:actor,date:DateTime.now().toIso8601String().substring(0,10),currency:await JournalRepository.currency(tx),pairs:[JournalPair(JournalRules.paymentAccount('wallet',id),JournalRules.clearing,amount)]);
+    return id;
+    });
   }
 
   Future<int> updateWallet(WalletModel wallet) async {
-    final updatedWallet = wallet.copyWith(
+    return _dbHelper.transaction((tx) async {
+    await RetailRepository.require(tx,Permission.manageWallets);
+    final old=(await tx.query(DatabaseConstants.tableWallets,where:'id=?',whereArgs:[wallet.id])).single;
+    final updatedWallet = wallet.copyWith(initialBalance:(old['initial_balance'] as num).toDouble(),currentBalance:(old['current_balance'] as num).toDouble(),
       updatedAt: DateTime.now(),
       syncStatus: 'updated',
     );
-    return await _dbHelper.update(
-      DatabaseConstants.tableWallets,
-      updatedWallet.toDatabaseMap(),
-      where: 'id = ?',
-      whereArgs: [wallet.id],
-    );
+    return tx.update(DatabaseConstants.tableWallets,updatedWallet.toDatabaseMap(),where:'id=?',whereArgs:[wallet.id]);
+    });
   }
 
   Future<int> deactivateWallet(int id) async {
-    return await _dbHelper.update(
+    return _dbHelper.transaction((tx) async {
+    await RetailRepository.require(tx,Permission.manageWallets);
+    return await tx.update(
       DatabaseConstants.tableWallets,
       {
         'is_active': 0,
@@ -75,10 +85,13 @@ class WalletRepository {
       where: 'id = ?',
       whereArgs: [id],
     );
+    });
   }
 
   Future<int> activateWallet(int id) async {
-    return await _dbHelper.update(
+    return _dbHelper.transaction((tx) async {
+    await RetailRepository.require(tx,Permission.manageWallets);
+    return await tx.update(
       DatabaseConstants.tableWallets,
       {
         'is_active': 1,
@@ -88,6 +101,7 @@ class WalletRepository {
       where: 'id = ?',
       whereArgs: [id],
     );
+    });
   }
 
   // ✅ إيداع في المحفظة
@@ -100,9 +114,11 @@ class WalletRepository {
     int? referenceId,
   }) async {
     return await _dbHelper.transaction((txn) async {
+      final actor=await RetailRepository.require(txn,Permission.manageWallets);
+      if(actor!=createdBy||RetailRules.minor(amount)<=0||reason.trim().isEmpty)throw ArgumentError('حركة محفظة غير صالحة');
       final walletResult = await txn.query(
         DatabaseConstants.tableWallets,
-        where: 'id = ?',
+        where: 'id = ? AND is_active = 1',
         whereArgs: [walletId],
       );
 
@@ -122,7 +138,7 @@ class WalletRepository {
         whereArgs: [walletId],
       );
 
-      await txn.insert(
+      final movementId = await txn.insert(
         DatabaseConstants.tableWalletTransactions,
         {
           'uuid': _uuid.v4(),
@@ -140,6 +156,7 @@ class WalletRepository {
         },
       );
 
+      await JournalRepository.post(txn,source:'wallet_manual',sourceId:movementId,actor:actor,date:DateTime.now().toIso8601String().substring(0,10),currency:await JournalRepository.currency(txn),pairs:[JournalPair(JournalRules.paymentAccount('wallet',walletId),JournalRules.clearing,RetailRules.minor(amount))]);
       return 1;
     });
   }
@@ -154,9 +171,11 @@ class WalletRepository {
     int? referenceId,
   }) async {
     return await _dbHelper.transaction((txn) async {
+      final actor=await RetailRepository.require(txn,Permission.manageWallets);
+      if(actor!=createdBy||RetailRules.minor(amount)<=0||reason.trim().isEmpty)throw ArgumentError('حركة محفظة غير صالحة');
       final walletResult = await txn.query(
         DatabaseConstants.tableWallets,
-        where: 'id = ?',
+        where: 'id = ? AND is_active = 1',
         whereArgs: [walletId],
       );
 
@@ -180,7 +199,7 @@ class WalletRepository {
         whereArgs: [walletId],
       );
 
-      await txn.insert(
+      final movementId = await txn.insert(
         DatabaseConstants.tableWalletTransactions,
         {
           'uuid': _uuid.v4(),
@@ -198,6 +217,7 @@ class WalletRepository {
         },
       );
 
+      await JournalRepository.post(txn,source:'wallet_manual',sourceId:movementId,actor:actor,date:DateTime.now().toIso8601String().substring(0,10),currency:await JournalRepository.currency(txn),pairs:[JournalPair(JournalRules.clearing,JournalRules.paymentAccount('wallet',walletId),RetailRules.minor(amount))]);
       return 1;
     });
   }

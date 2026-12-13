@@ -2,13 +2,13 @@ class AppConstants {
   AppConstants._();
 
   // معلومات التطبيق
-  static const String appName = 'نظام إدارة محل ألعاب الأطفال';
-  static const String appVersion = '1.0.0';
+  static const String appName = 'نظام إدارة المتاجر';
+  static const String appVersion = '9.1.1';
   static const String appCode = 'toy_store_pos';
 
   // إعدادات قاعدة البيانات
   static const String dbName = 'toy_store.db';
-  static const int dbVersion = 1;
+  static const int dbVersion = 11;
 
   // إعدادات الجلسة
   static const String sessionKey = 'session_token';

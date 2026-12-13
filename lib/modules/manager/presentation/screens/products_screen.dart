@@ -1,3 +1,7 @@
+import '../../../../core/theme/retail_design.dart';
+import '../../../../features/retail/presentation/catalog_transfer_screen.dart';
+import '../../../../features/retail/presentation/retail_screens.dart';
+import '../../../../features/retail/data/retail_repository.dart';
 import 'package:flutter/material.dart';
 
 import '../../../../core/database/database_helper.dart';
@@ -22,6 +26,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
   final TextEditingController _searchController = TextEditingController();
 
   List<ProductModel> _products = [];
+  Map<int,String> _dynamicValues = {};
   List<Map<String, dynamic>> _categories = [];
 
   bool _isLoading = true;
@@ -50,12 +55,14 @@ class _ProductsScreenState extends State<ProductsScreen> {
 
     final products = await _productRepository.getAllProducts();
     final categories = await _productRepository.getAllCategories();
+    final dynamicValues = await RetailRepository().searchValues();
 
     if (!mounted) return;
 
     setState(() {
       _products = products;
       _categories = categories;
+      _dynamicValues = dynamicValues;
       _isLoading = false;
     });
   }
@@ -92,14 +99,15 @@ class _ProductsScreenState extends State<ProductsScreen> {
       context: context,
       builder: (context) => _ProductDialog(
         categories: _categories,
-        onSave: (product) async {
-          await _productRepository.addProduct(product);
+        onSave: (product, fields) async {
+          await _productRepository.addProduct(product,fields:fields);
           await _loadProducts(showLoader: false);
 
           if (!mounted) return;
-
+          if (!context.mounted) return;
+          final messenger = ScaffoldMessenger.of(context);
           Navigator.pop(context);
-          ScaffoldMessenger.of(context).showSnackBar(
+          messenger.showSnackBar(
             SnackBar(
               content: Text(_tr('تم إضافة المنتج', 'Product added')),
               behavior: SnackBarBehavior.floating,
@@ -116,14 +124,15 @@ class _ProductsScreenState extends State<ProductsScreen> {
       builder: (context) => _ProductDialog(
         categories: _categories,
         product: product,
-        onSave: (updatedProduct) async {
-          await _productRepository.updateProduct(updatedProduct);
+        onSave: (updatedProduct, fields) async {
+          await _productRepository.updateProduct(updatedProduct,fields:fields);
           await _loadProducts(showLoader: false);
 
           if (!mounted) return;
-
+          if (!context.mounted) return;
+          final messenger = ScaffoldMessenger.of(context);
           Navigator.pop(context);
-          ScaffoldMessenger.of(context).showSnackBar(
+          messenger.showSnackBar(
             SnackBar(
               content: Text(_tr('تم تحديث المنتج', 'Product updated')),
               behavior: SnackBarBehavior.floating,
@@ -206,7 +215,8 @@ class _ProductsScreenState extends State<ProductsScreen> {
 
       return product.name.toLowerCase().contains(query) ||
           (product.sku?.toLowerCase().contains(query) ?? false) ||
-          category.contains(query);
+          (product.barcode?.toLowerCase().contains(query) ?? false) ||
+          (_dynamicValues[product.id]?.toLowerCase().contains(query) ?? false) || category.contains(query);
     }).toList();
   }
 
@@ -244,6 +254,11 @@ class _ProductsScreenState extends State<ProductsScreen> {
           ],
         ),
         actions: [
+          IconButton(tooltip:_tr('استيراد وتصدير','Import/export'),icon:const Icon(Icons.import_export),onPressed:() async {
+            await Navigator.of(context).push(MaterialPageRoute(builder:(_)=>const CatalogTransferScreen()));
+            if(!mounted)return;
+            await _loadProducts();
+          }),
           IconButton(
             tooltip: _tr('تحديث', 'Refresh'),
             onPressed:
@@ -262,7 +277,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
           ? _buildLoadingState(context)
           : RefreshIndicator(
         onRefresh: () => _loadProducts(showLoader: false),
-        child: ListView(
+        child: RetailList(
           physics: const AlwaysScrollableScrollPhysics(),
           padding: EdgeInsets.fromLTRB(
             14,
@@ -690,11 +705,14 @@ class _ProductsScreenState extends State<ProductsScreen> {
                               onSelected: (value) {
                                 if (value == 'edit') {
                                   _showEditProductDialog(product);
+                                } else if (value == 'retail') {
+                                  Navigator.push(context, MaterialPageRoute(builder: (_) => RetailProductScreen(product: product))).then((_) => _loadProducts(showLoader: false));
                                 } else if (value == 'delete') {
                                   _deleteProduct(product);
                                 }
                               },
                               itemBuilder: (context) => [
+                                const PopupMenuItem(value: 'retail', child: Text('الخصائص والمتغيرات والوحدات والمخزون')),
                                 PopupMenuItem(
                                   value: 'edit',
                                   child: Row(
@@ -938,7 +956,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
 class _ProductDialog extends StatefulWidget {
   final List<Map<String, dynamic>> categories;
   final ProductModel? product;
-  final Function(ProductModel) onSave;
+  final Future<void> Function(ProductModel,Map<int,String>) onSave;
 
   const _ProductDialog({
     required this.categories,
@@ -954,6 +972,10 @@ class _ProductDialogState extends State<_ProductDialog> {
   final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
   final _skuController = TextEditingController();
+  final _barcodeController = TextEditingController();
+  final _descriptionController = TextEditingController();
+  final _reorderController = TextEditingController(text: '5');
+  bool _saving = false;
   final _quantityController = TextEditingController();
   final _purchasePriceController = TextEditingController();
   final _salePriceController = TextEditingController();
@@ -971,6 +993,9 @@ class _ProductDialogState extends State<_ProductDialog> {
     if (widget.product != null) {
       _nameController.text = widget.product!.name;
       _skuController.text = widget.product!.sku ?? '';
+      _barcodeController.text = widget.product!.barcode ?? '';
+      _descriptionController.text = widget.product!.description ?? '';
+      _reorderController.text = widget.product!.minQuantityAlert.toString();
       _quantityController.text = widget.product!.quantity.toString();
       _purchasePriceController.text =
           widget.product!.purchasePrice.toString();
@@ -983,14 +1008,24 @@ class _ProductDialogState extends State<_ProductDialog> {
   void dispose() {
     _nameController.dispose();
     _skuController.dispose();
+    _barcodeController.dispose();
+    _descriptionController.dispose();
+    _reorderController.dispose();
     _quantityController.dispose();
     _purchasePriceController.dispose();
     _salePriceController.dispose();
     super.dispose();
   }
 
-  void _save() {
+  Future<void> _save() async {
+    if (_saving) return;
     if (_formKey.currentState!.validate() && _selectedCategoryId != null) {
+      final quantity = int.tryParse(_quantityController.text);
+      final cost = double.tryParse(_purchasePriceController.text);
+      final price = double.tryParse(_salePriceController.text);
+      if (quantity == null || quantity < 0 || cost == null || !cost.isFinite || cost < 0 || price == null || !price.isFinite || price < 0) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('الكمية والأسعار يجب أن تكون أرقامًا صحيحة وغير سالبة'))); return;
+      }
       final product = ProductModel(
         id: widget.product?.id,
         uuid: widget.product?.uuid ?? '',
@@ -999,6 +1034,16 @@ class _ProductDialogState extends State<_ProductDialog> {
             ? null
             : _skuController.text.trim(),
         categoryId: _selectedCategoryId,
+        barcode: _barcodeController.text.trim().isEmpty ? null : _barcodeController.text.trim(),
+        description: _descriptionController.text.trim().isEmpty ? null : _descriptionController.text.trim(),
+        minQuantityAlert: int.parse(_reorderController.text),
+        supplierId: widget.product?.supplierId,
+        imageUrl: widget.product?.imageUrl,
+        branchId: widget.product?.branchId,
+        createdAt: widget.product?.createdAt,
+        updatedAt: widget.product?.updatedAt,
+        isActive: widget.product?.isActive ?? true,
+        syncStatus: widget.product?.syncStatus ?? 'pending',
         quantity: int.tryParse(_quantityController.text) ?? 0,
         purchasePrice:
         double.tryParse(_purchasePriceController.text) ?? 0,
@@ -1006,7 +1051,18 @@ class _ProductDialogState extends State<_ProductDialog> {
         createdBy: widget.product?.createdBy,
       );
 
-      widget.onSave(product);
+      setState(() => _saving = true);
+      try {
+        final fields=await RetailRepository().draftFields(product.categoryId,product.id);
+        if(!mounted)return;
+        if(fields.isEmpty){await widget.onSave(product,{});}else{
+          Map<int,String>? chosen;
+          final confirmed=await editRetailFields(context,fields,(values) async { chosen=values; });
+          if(confirmed&&chosen!=null&&mounted)await widget.onSave(product,chosen!);
+        }
+      }
+      catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذر حفظ المنتج: $e'))); }
+      finally { if (mounted) setState(() => _saving = false); }
     }
   }
 
@@ -1083,6 +1139,12 @@ class _ProductDialogState extends State<_ProductDialog> {
                     prefixIcon: const Icon(Icons.qr_code_2_rounded),
                   ),
                 ),
+                const SizedBox(height: 12),
+                TextFormField(controller: _barcodeController, decoration: const InputDecoration(labelText: 'الباركود (اختياري)')),
+                const SizedBox(height: 12),
+                TextFormField(controller: _descriptionController, decoration: const InputDecoration(labelText: 'الوصف (اختياري)')),
+                const SizedBox(height: 12),
+                TextFormField(controller: _reorderController, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'حد إعادة الطلب'), validator: (v) => (int.tryParse(v ?? '') ?? -1) < 0 ? 'أدخل عددًا صحيحًا غير سالب' : null),
                 const SizedBox(height: 12),
                 DropdownButtonFormField<int>(
                   initialValue: _selectedCategoryId,
@@ -1168,7 +1230,7 @@ class _ProductDialogState extends State<_ProductDialog> {
           child: Text(_tr('إلغاء', 'Cancel')),
         ),
         FilledButton.icon(
-          onPressed: _save,
+          onPressed: _saving ? null : _save,
           icon: const Icon(Icons.save_outlined),
           label: Text(_tr('حفظ', 'Save')),
         ),

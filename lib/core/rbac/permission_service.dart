@@ -1,6 +1,5 @@
 import '../../modules/manager/data/models/user_model.dart';
 import 'permission.dart';
-import 'user_role.dart';
 
 class PermissionService {
   PermissionService._();
@@ -11,7 +10,7 @@ class PermissionService {
     if (user == null) return false;
 
     // المدير لديه كل الصلاحيات
-    if (user.role == UserRole.manager) {
+    if (user.isManager) {
       return true;
     }
 
@@ -47,7 +46,7 @@ class PermissionService {
 
   List<Permission> getUserPermissions(UserModel? user) {
     if (user == null) return [];
-    if (user.role == UserRole.manager) {
+    if (user.isManager) {
       return Permission.values.toList();
     }
     return DefaultPermissions.workerPermissions.toList();

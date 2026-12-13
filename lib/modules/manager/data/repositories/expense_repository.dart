@@ -1,3 +1,8 @@
+import '../../../../features/retail/data/journal_repository.dart';
+import '../../../../features/retail/domain/journal_rules.dart';
+import '../../../../features/retail/data/retail_repository.dart';
+import '../../../../features/retail/domain/retail_rules.dart';
+import '../../../../core/rbac/permission.dart';
 import 'package:uuid/uuid.dart';
 import '../../../../core/database/database_helper.dart';
 import '../../../../core/database/database_constants.dart';
@@ -11,6 +16,10 @@ class ExpenseRepository {
 
   Future<int> addExpense(ExpenseModel expense) async {
     return await _dbHelper.transaction((txn) async {
+      final actor=await RetailRepository.require(txn,Permission.createExpense);
+      if(actor!=expense.createdBy||RetailRules.minor(expense.amount)<=0||!['cash','wallet'].contains(expense.paymentMethod))throw ArgumentError('مصروف غير صالح');
+      if(expense.paymentMethod=='wallet'&&(await txn.query('wallets',where:'id=? AND is_active=1',whereArgs:[expense.walletId])).isEmpty)throw StateError('المحفظة غير متاحة');
+      if(expense.paymentMethod=='cash'&&expense.walletId!=null)throw StateError('الدفع النقدي لا يقبل محفظة');
       final expenseWithUuid = expense.copyWith(
         uuid: expense.uuid.isEmpty ? _uuid.v4() : expense.uuid,
         createdAt: DateTime.now(),
@@ -18,7 +27,7 @@ class ExpenseRepository {
 
       final expenseId = await txn.insert(
         DatabaseConstants.tableExpenses,
-        expenseWithUuid.toDatabaseMap(),
+        {...expenseWithUuid.toDatabaseMap(),'business_date':expense.expenseDate.toIso8601String().substring(0,10)},
       );
 
       // ✅ خصم من الصندوق إذا كان الدفع نقدي
@@ -28,6 +37,7 @@ class ExpenseRepository {
         );
         final currentBalance = (balanceResult.first['balance'] as num?)?.toDouble() ?? 0;
 
+        if(currentBalance+0.0000001<expense.amount)throw StateError('رصيد الخزنة غير كاف');
         await txn.insert(
           DatabaseConstants.tableCashboxTransactions,
           {
@@ -37,6 +47,7 @@ class ExpenseRepository {
             'balance_before': currentBalance,
             'balance_after': currentBalance - expense.amount,
             'reason': expense.description ?? 'مصروف',
+            'business_date': expense.expenseDate.toIso8601String().substring(0,10),
             'reference_type': 'expense',
             'reference_id': expenseId,
             'created_by': expense.createdBy,
@@ -56,6 +67,7 @@ class ExpenseRepository {
 
         if (walletResult.isNotEmpty) {
           final currentWalletBalance = (walletResult.first['current_balance'] as num?)?.toDouble() ?? 0;
+          if(currentWalletBalance+0.0000001<expense.amount)throw StateError('رصيد المحفظة غير كاف');
           final newWalletBalance = currentWalletBalance - expense.amount;
 
           await txn.update(
@@ -78,7 +90,8 @@ class ExpenseRepository {
               'amount': expense.amount,
               'balance_before': currentWalletBalance,
               'balance_after': newWalletBalance,
-              'reference_type': 'expense',
+              'business_date': expense.expenseDate.toIso8601String().substring(0,10),
+            'reference_type': 'expense',
               'reference_id': expenseId,
               'description': expense.description ?? 'مصروف',
               'created_by': expense.createdBy,
@@ -89,6 +102,8 @@ class ExpenseRepository {
         }
       }
 
+      await JournalRepository.post(txn,source:'expense',sourceId:expenseId,actor:actor,date:expense.expenseDate.toIso8601String().substring(0,10),currency:await JournalRepository.currency(txn),pairs:[JournalPair(JournalRules.expenses,JournalRules.paymentAccount(expense.paymentMethod,expense.walletId),RetailRules.minor(expense.amount))]);
+      await RetailRepository(_dbHelper).audit(txn,actor,'expenses',expenseId,'create','Expense posted');
       return expenseId;
     });
   }

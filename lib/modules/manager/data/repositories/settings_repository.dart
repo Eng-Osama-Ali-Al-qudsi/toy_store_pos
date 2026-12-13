@@ -1,3 +1,4 @@
+import '../../../../core/store/store_provider.dart';
 import '../../../../core/database/database_helper.dart';
 import '../../../../core/database/database_constants.dart';
 
@@ -28,6 +29,8 @@ class SettingsRepository {
   }
 
   Future<int> setSetting(String key, String value) async {
+    await StoreProvider.requireManager(await _dbHelper.database);
+    if(key=='default_currency' && value!=(await getDefaultCurrency()))throw StateError('تغيير العملة المحاسبية غير مدعوم دون تحويل الأرصدة');
     final existing = await _dbHelper.query(
       DatabaseConstants.tableStoreSettings,
       where: 'key = ?',
@@ -57,6 +60,8 @@ class SettingsRepository {
   }
 
   Future<int> deleteSetting(String key) async {
+    await StoreProvider.requireManager(await _dbHelper.database);
+    if(key=='default_currency')throw StateError('لا يمكن حذف العملة المحاسبية');
     return await _dbHelper.delete(
       DatabaseConstants.tableStoreSettings,
       where: 'key = ?',

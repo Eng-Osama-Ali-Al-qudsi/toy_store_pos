@@ -1,405 +1,90 @@
 import 'package:flutter/material.dart';
+import '../../../../core/theme/retail_design.dart';
 import '../../../../core/database/database_helper.dart';
-import '../../../../core/localization/app_localizations.dart';
 import '../../../manager/data/models/user_model.dart';
 import '../../../manager/data/models/attendance_model.dart';
 import '../../../manager/data/repositories/attendance_repository.dart';
 
 class WorkerAttendanceScreen extends StatefulWidget {
   final UserModel user;
-
   const WorkerAttendanceScreen({super.key, required this.user});
-
   @override
   State<WorkerAttendanceScreen> createState() => _WorkerAttendanceScreenState();
 }
 
 class _WorkerAttendanceScreenState extends State<WorkerAttendanceScreen> {
-  final AttendanceRepository _attendanceRepository = AttendanceRepository(DatabaseHelper.instance);
-
-  AttendanceModel? _todayAttendance;
-  List<AttendanceModel> _history = [];
-  bool _isLoading = true;
-
-  // ✅ حالات جديدة
-  bool get _hasCheckedIn => _todayAttendance != null;
-  bool get _hasCheckedOut => _todayAttendance?.checkOutTime != null;
-  bool get _canCheckIn => !_hasCheckedIn;
-  bool get _canCheckOut => _hasCheckedIn && !_hasCheckedOut;
-
+  final repo = AttendanceRepository(DatabaseHelper.instance);
+  List<AttendanceModel> history = [];
+  bool busy = true;
+  String? error;
+  int days = 7;
+  AttendanceModel? get openSession {
+    for (final item in history) {if (item.checkOutTime == null) return item;}
+    return null;
+  }
   @override
-  void initState() {
-    super.initState();
-    _loadAttendance();
+  void initState() {super.initState(); load();}
+  String tr(String ar, String en) => RetailDesign.tr(context, ar, en);
+  Future<void> load() async {
+    if (!mounted) return;
+    setState(() {busy = true; error = null;});
+    try {
+      final rows = await repo.getAttendanceByUser(widget.user.id!);
+      if (mounted) setState(() => history = rows);
+    } catch (e) {if (mounted) setState(() => error = '$e');}
+    finally {if (mounted) setState(() => busy = false);}
   }
-
-  String _tr(String ar, String en) {
-    return AppLocalizations.of(context).isArabic ? ar : en;
+  Future<void> changeSession() async {
+    if (busy) return;
+    final session = openSession;
+    setState(() {busy = true; error = null;});
+    try {
+      if (session != null) {
+        final confirmed = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+          title: Text(tr('إنهاء جلسة العمل', 'End work session')),
+          content: Text(tr('يمكنك بدء جلسة جديدة اليوم. لن يتم تسجيل خروجك من حساب التطبيق.', 'You can start another shift today. Your app account will stay signed in.')),
+          actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('إلغاء', 'Cancel'))), FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr('إنهاء', 'End')))],
+        ));
+        if (!mounted || confirmed != true) return;
+      }
+      final result = session == null ? await repo.checkIn(widget.user.id!) : await repo.checkOut(session.id!);
+      if (!mounted) return;
+      if (result <= 0) throw StateError(tr('تعذر تسجيل الجلسة؛ حدّث البيانات', 'Unable to record session; refresh data'));
+      await load();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(session == null ? tr('تم بدء جلسة العمل', 'Work session started') : tr('تم إنهاء جلسة العمل', 'Work session ended'))));
+    } catch (e) {if (mounted) setState(() => error = '$e');}
+    finally {if (mounted) setState(() => busy = false);}
   }
-
-  Future<void> _loadAttendance() async {
-    setState(() => _isLoading = true);
-    final today = await _attendanceRepository.getTodayAttendance(widget.user.id!);
-    final history = await _attendanceRepository.getAttendanceByUser(widget.user.id!);
-
-    if (mounted) {
-      setState(() {
-        _todayAttendance = today;
-        _history = history;
-        _isLoading = false;
-      });
-    }
-  }
-
-  // ✅ تسجيل الحضور - بدون تأكيد (يعمل مباشرة)
-  Future<void> _checkIn() async {
-    if (!_canCheckIn) {
-      _showMessage(_tr('أنت مسجل حضور بالفعل اليوم', 'You are already checked in today'), false);
-      return;
-    }
-
-    final result = await _attendanceRepository.checkIn(widget.user.id!);
-    if (result > 0) {
-      await _loadAttendance();
-      _showMessage(_tr('تم تسجيل الحضور بنجاح', 'Checked in successfully'), true);
-    } else if (result == -2) {
-      _showMessage(_tr('أنت مسجل حضور بالفعل اليوم', 'You are already checked in today'), false);
-    } else {
-      _showMessage(_tr('فشل تسجيل الحضور', 'Failed to check in'), false);
-    }
-  }
-
-  // ✅ تسجيل الانصراف - مع تأكيد قوي
-  Future<void> _checkOut() async {
-    if (!_canCheckOut) {
-      _showMessage(_tr('لا يمكن تسجيل الانصراف', 'Cannot check out'), false);
-      return;
-    }
-
-    // ✅ نافذة تأكيد
-    final confirm = await showDialog<bool>(
-      context: context,
-      barrierDismissible: false,
-      builder: (dialogContext) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: const Color(0xFFF44336).withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: const Icon(Icons.warning_amber_rounded, color: Color(0xFFF44336), size: 28),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                _tr('تأكيد تسجيل الانصراف', 'Confirm Check Out'),
-                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-              ),
-            ),
-          ],
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              _tr(
-                'هل أنت متأكد من تسجيل الانصراف؟',
-                'Are you sure you want to check out?',
-              ),
-              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
-            ),
-            const SizedBox(height: 12),
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: const Color(0xFFFFF3E0),
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: const Color(0xFFFF9800)),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      const Icon(Icons.info_outline, color: Color(0xFFFF9800), size: 20),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          _tr('تنبيه هام', 'Important Notice'),
-                          style: const TextStyle(
-                            color: Color(0xFFE65100),
-                            fontWeight: FontWeight.bold,
-                            fontSize: 13,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    _tr(
-                      '• بعد تسجيل الانصراف لن تتمكن من تسجيل الدخول مرة أخرى هذا اليوم.\n• سيتم إغلاق جلستك الحالية.\n• جميع البيانات محفوظة تلقائياً.',
-                      '• After checking out, you cannot check in again today.\n• Your session will be closed.\n• All data is saved automatically.',
-                    ),
-                    style: const TextStyle(fontSize: 12, color: Color(0xFFE65100), height: 1.6),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 12),
-            Text(
-              _tr('هل ما زلت تريد تسجيل الانصراف؟', 'Do you still want to check out?'),
-              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: Text(
-              _tr('إلغاء', 'Cancel'),
-              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
-            ),
-          ),
-          ElevatedButton.icon(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            icon: const Icon(Icons.logout, size: 18),
-            label: Text(_tr('تسجيل الانصراف', 'Check Out')),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFFF44336),
-              foregroundColor: Colors.white,
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-            ),
-          ),
-        ],
-      ),
-    );
-
-    if (confirm != true) return;
-
-    final result = await _attendanceRepository.checkOut(_todayAttendance!.id!);
-    if (result > 0) {
-      await _loadAttendance();
-      _showMessage(_tr('تم تسجيل الانصراف بنجاح', 'Checked out successfully'), true);
-    } else {
-      _showMessage(_tr('فشل تسجيل الانصراف', 'Failed to check out'), false);
-    }
-  }
-
-  void _showMessage(String message, bool isSuccess) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        backgroundColor: isSuccess ? const Color(0xFF4CAF50) : const Color(0xFFF44336),
-      ),
-    );
-  }
-
+  String time(DateTime value) => MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(value));
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-
-    return Scaffold(
-      appBar: AppBar(title: Text(_tr('الحضور والانصراف', 'Attendance'))),
-      body: _isLoading
-          ? const Center(child: CircularProgressIndicator())
-          : SingleChildScrollView(
-        padding: EdgeInsets.fromLTRB(
-          16,
-          16,
-          16,
-          16 + MediaQuery.of(context).padding.bottom,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _buildStatusCard(context),
-            const SizedBox(height: 24),
-            Text(
-              _tr('سجل الحضور', 'Attendance History'),
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: colorScheme.onSurface),
-            ),
-            const SizedBox(height: 12),
-            if (_history.isEmpty)
-              Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(32),
-                  child: Text(
-                    _tr('لا توجد سجلات حضور', 'No attendance records'),
-                    style: TextStyle(color: colorScheme.onSurfaceVariant),
-                  ),
-                ),
-              )
-            else
-              ..._history.take(10).map((a) => _buildAttendanceCard(context, a)),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildStatusCard(BuildContext context) {
-    // تحديد الألوان والحالة
-    Color gradientStart;
-    Color gradientEnd;
-    IconData icon;
-    String statusText;
-    String subText;
-    Color buttonColor;
-    String buttonText;
-    VoidCallback? onButtonPressed;
-    bool buttonEnabled = true;
-
-    if (!_hasCheckedIn) {
-      // لم يسجل حضور
-      gradientStart = const Color(0xFF2196F3);
-      gradientEnd = const Color(0xFF1976D2);
-      icon = Icons.login;
-      statusText = _tr('غير مسجل', 'Not Checked In');
-      subText = _tr('سجل حضورك لبدء يوم العمل', 'Check in to start your day');
-      buttonColor = Colors.white;
-      buttonText = _tr('تسجيل الحضور', 'Check In');
-      onButtonPressed = _checkIn;
-    } else if (!_hasCheckedOut) {
-      // مسجل حضور - لم ينصرف
-      gradientStart = const Color(0xFF4CAF50);
-      gradientEnd = const Color(0xFF388E3C);
-      icon = Icons.access_time;
-      statusText = _tr('مسجل حضور', 'Checked In');
-      subText = '${_tr('وقت الحضور', 'Check In')}: ${_todayAttendance!.checkInTime.hour}:${_todayAttendance!.checkInTime.minute.toString().padLeft(2, '0')}';
-      buttonColor = Colors.white;
-      buttonText = _tr('تسجيل الانصراف', 'Check Out');
-      onButtonPressed = _checkOut;
-    } else {
-      // انصرف
-      gradientStart = const Color(0xFF9E9E9E);
-      gradientEnd = const Color(0xFF616161);
-      icon = Icons.check_circle;
-      statusText = _tr('تم تسجيل الانصراف', 'Checked Out');
-      subText = '${_tr('ساعات العمل', 'Work Hours')}: ${_todayAttendance!.workHours?.toStringAsFixed(1) ?? 0} ${_tr('ساعة', 'hrs')}';
-      buttonColor = Colors.white;
-      buttonText = _tr('انتهى يوم العمل', 'Day Ended');
-      onButtonPressed = null;
-      buttonEnabled = false;
-    }
-
-    return Container(
-      padding: const EdgeInsets.all(24),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [gradientStart, gradientEnd],
-          begin: Alignment.topRight,
-          end: Alignment.bottomLeft,
-        ),
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Column(
-        children: [
-          Icon(icon, color: Colors.white, size: 64),
-          const SizedBox(height: 16),
-          Text(
-            statusText,
-            style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            DateTime.now().toString().substring(0, 10),
-            style: TextStyle(color: Colors.white.withValues(alpha: 0.8), fontSize: 14),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            subText,
-            textAlign: TextAlign.center,
-            style: TextStyle(color: Colors.white.withValues(alpha: 0.9), fontSize: 15),
-          ),
-          const SizedBox(height: 24),
-          // ✅ زر يعطّل بعد الانصراف
-          SizedBox(
-            width: double.infinity,
-            child: ElevatedButton(
-              onPressed: buttonEnabled ? onButtonPressed : null,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: buttonColor,
-                foregroundColor: _hasCheckedOut ? Colors.grey : gradientStart,
-                disabledBackgroundColor: Colors.white.withValues(alpha: 0.3),
-                disabledForegroundColor: Colors.white.withValues(alpha: 0.5),
-                padding: const EdgeInsets.symmetric(vertical: 16),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-              ),
-              child: Text(
-                buttonText,
-                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-              ),
-            ),
-          ),
-          if (_hasCheckedOut) ...[
-            const SizedBox(height: 12),
-            Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.2),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  const Icon(Icons.info_outline, color: Colors.white, size: 18),
-                  const SizedBox(width: 6),
-                  Text(
-                    _tr('لا يمكن تسجيل حضور آخر اليوم', 'Cannot check in again today'),
-                    style: const TextStyle(color: Colors.white, fontSize: 12),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-
-  Widget _buildAttendanceCard(BuildContext context, AttendanceModel attendance) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final hasCheckOut = attendance.checkOutTime != null;
-
-    return Card(
-      margin: const EdgeInsets.only(bottom: 8),
-      child: ListTile(
-        leading: Container(
-          width: 45,
-          height: 45,
-          decoration: BoxDecoration(
-            color: (hasCheckOut ? const Color(0xFF4CAF50) : const Color(0xFF2196F3)).withValues(alpha: 0.1),
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: Icon(
-            hasCheckOut ? Icons.check_circle : Icons.access_time,
-            color: hasCheckOut ? const Color(0xFF4CAF50) : const Color(0xFF2196F3),
-          ),
-        ),
-        title: Text(
-          attendance.date,
-          style: TextStyle(fontWeight: FontWeight.bold, color: colorScheme.onSurface),
-        ),
-        subtitle: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('${_tr('حضور', 'In')}: ${attendance.checkInTime.hour}:${attendance.checkInTime.minute.toString().padLeft(2, '0')}'),
-            if (hasCheckOut)
-              Text('${_tr('انصراف', 'Out')}: ${attendance.checkOutTime!.hour}:${attendance.checkOutTime!.minute.toString().padLeft(2, '0')}'),
-            if (attendance.workHours != null && attendance.workHours! > 0)
-              Text(
-                '${_tr('ساعات', 'Hours')}: ${attendance.workHours!.toStringAsFixed(1)}',
-                style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF4CAF50)),
-              ),
-          ],
-        ),
-      ),
-    );
+    final theme = Theme.of(context), scheme = theme.colorScheme;
+    final now = DateTime.now(), today = AttendanceRepository.day(DateTime.now());
+    final todays = history.where((a) => a.date == today).toList();
+    final hours = todays.fold<double>(0, (sum, item) => sum + (item.workHours ?? 0));
+    final active = openSession;
+    final start = DateTime(now.year, now.month, now.day - days + 1);
+    final records = history.where((a) => a.checkOutTime == null || !a.checkInTime.isBefore(start));
+    return Scaffold(appBar: AppBar(title: Text(tr('الحضور والانصراف', 'Attendance')), actions: [IconButton(tooltip: tr('تحديث', 'Refresh'), onPressed: busy ? null : load, icon: const Icon(Icons.refresh))]),
+      body: RetailList(children: [
+        Card(color: scheme.primary, child: Padding(padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Row(children: [CircleAvatar(backgroundColor: scheme.onPrimary, child: Icon(Icons.person_outline, color: scheme.primary)), const SizedBox(width: 12), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(widget.user.fullName, style: theme.textTheme.titleLarge?.copyWith(color: scheme.onPrimary)), Text(tr('موظف • جلسة عمل يدوية', 'Employee • manual work session'), style: TextStyle(color: scheme.onPrimary))]))]),
+          const SizedBox(height: 16), Text(active == null ? tr('غير مسجل في جلسة عمل', 'Not working') : tr('جلسة عمل مفتوحة', 'Work session open'), style: TextStyle(color: scheme.onPrimary, fontWeight: FontWeight.bold)),
+          if (active != null) Text('${tr('بداية الجلسة', 'Started')}: ${active.date} • ${time(active.checkInTime)}', style: TextStyle(color: scheme.onPrimary)),
+        ]))),
+        Card(child: Padding(padding: const EdgeInsets.all(16), child: Wrap(spacing: 24, runSpacing: 12, children: [
+          Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(tr('جلسات اليوم', 'Sessions today')), Text('${todays.length}', style: theme.textTheme.headlineSmall)]),
+          Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(tr('الساعات المسجلة اليوم', 'Closed hours today')), Text(hours.toStringAsFixed(2), style: theme.textTheme.headlineSmall)]),
+        ]))),
+        if (busy) const LinearProgressIndicator(),
+        if (error != null) Padding(padding: const EdgeInsets.all(12), child: Text(error!, style: TextStyle(color: scheme.error))),
+        FilledButton.icon(onPressed: busy ? null : changeSession, icon: Icon(active == null ? Icons.login : Icons.logout), label: Text(active == null ? tr('بدء جلسة عمل', 'Start work session') : tr('إنهاء جلسة العمل', 'End work session'))),
+        Text(tr('جلسة العمل منفصلة عن تسجيل الدخول؛ إغلاق التطبيق لا يسجل الانصراف.', 'Work sessions are separate from sign-in. Closing the app does not clock out.')),
+        const SizedBox(height: 16), Text(tr('سجل جلسات العمل', 'Work session history'), style: theme.textTheme.titleLarge),
+        Wrap(spacing: 8, children: [for (final d in [1, 7, 30, 365]) ChoiceChip(label: Text(d == 1 ? tr('اليوم', 'Today') : '$d ${tr('يوم', 'days')}'), selected: d == days, onSelected: (selected) {if (selected) setState(() => days = d);})]),
+        if (records.isEmpty && !busy) Padding(padding: const EdgeInsets.all(12), child: Text(tr('لا توجد سجلات في هذه الفترة', 'No records in this period'))),
+        for (final item in records) Card(child: ListTile(leading: Icon(item.checkOutTime == null ? Icons.access_time : Icons.check_circle_outline, color: RetailDesign.readableOn(scheme.primary, scheme.surface)), title: Text(item.date), subtitle: Text('${time(item.checkInTime)} — ${item.checkOutTime == null ? tr('مفتوحة', 'Open') : time(item.checkOutTime!)}'), trailing: item.workHours == null ? null : Text('${item.workHours!.toStringAsFixed(2)} ${tr('ساعة', 'h')}'))),
+      ]));
   }
 }

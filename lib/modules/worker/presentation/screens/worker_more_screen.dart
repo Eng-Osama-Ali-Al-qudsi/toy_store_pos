@@ -1,7 +1,12 @@
+import '../../../../core/theme/retail_design.dart';
 import 'package:flutter/material.dart';
 import '../../../../core/localization/app_localizations.dart';
 import '../../../manager/data/models/user_model.dart';
 import 'worker_expenses_screen.dart';
+import '../../../../core/database/database_helper.dart';
+import '../../../../core/rbac/permission.dart';
+import '../../../../features/retail/data/retail_repository.dart';
+import '../../../../features/retail/presentation/customer_screen.dart';
 import 'worker_sync_screen.dart';
 import 'worker_profile_screen.dart';
 import 'worker_settings_screen.dart';
@@ -19,7 +24,7 @@ class WorkerMoreScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: Text(_tr(context, 'المزيد', 'More'))),
-      body: ListView(
+      body: RetailList(
         padding: EdgeInsets.fromLTRB(
           16,
           16,
@@ -27,6 +32,8 @@ class WorkerMoreScreen extends StatelessWidget {
           16 + MediaQuery.of(context).padding.bottom,
         ),
         children: [
+          Card(child:ListTile(leading:const Icon(Icons.account_circle_outlined),title:Text(user.fullName),subtitle:Text(_tr(context,'الحساب الحالي','Current account')))),
+          FutureBuilder<bool>(future:DatabaseHelper.instance.database.then((db)=>RetailRepository.allowed(db,Permission.viewCustomers)),builder:(context,s)=>s.data==true?_buildMenuItem(context,icon:Icons.people_outline,color:Theme.of(context).colorScheme.primary,title:_tr(context,'العملاء والآجل','Customers & credit'),screen:RetailCustomersScreen(user:user)):const SizedBox.shrink()),
           // ✅ المصروفات
           _buildMenuItem(
             context,

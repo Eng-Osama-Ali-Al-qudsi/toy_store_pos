@@ -1,5 +1,10 @@
+import '../../core/theme/retail_design.dart';
+import 'package:provider/provider.dart';
+import '../../core/store/store_provider.dart';
+import '../../core/store/brand_logo.dart';
 import 'package:flutter/material.dart';
 import 'dart:async';
+import 'change_password_screen.dart';
 import '../../core/services/business_day_service.dart';
 import '../../core/auth/session_manager.dart';
 import '../../core/database/database_helper.dart';
@@ -19,6 +24,8 @@ class _SplashScreenState extends State<SplashScreen> {
   final BusinessDayService _businessDayService = BusinessDayService.instance;
   final SessionManager _sessionManager = SessionManager.instance;
 
+  String? _error;
+
   @override
   void initState() {
     super.initState();
@@ -26,12 +33,15 @@ class _SplashScreenState extends State<SplashScreen> {
   }
 
   Future<void> _initialize() async {
+    try {
+    await context.read<StoreProvider>().reload();
     await _businessDayService.ensureBusinessDay();
     await Future.delayed(const Duration(seconds: 2));
 
     if (!mounted) return;
 
     final hasManager = await _authHasManager();
+    if (!mounted) return;
     if (!hasManager) {
       Navigator.of(context).pushReplacement(
         MaterialPageRoute(builder: (_) => const FirstRunWizardScreen()),
@@ -40,7 +50,12 @@ class _SplashScreenState extends State<SplashScreen> {
     }
 
     final currentUser = await _sessionManager.getCurrentUser();
+    if (!mounted) return;
     if (currentUser != null && currentUser.isActive) {
+      if (currentUser.mustChangePassword) {
+        Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => ChangePasswordScreen(user: currentUser)));
+        return;
+      }
       if (currentUser.isManager) {
         Navigator.of(context).pushReplacement(
           MaterialPageRoute(builder: (_) => ManagerDashboardScreen(user: currentUser)),
@@ -56,26 +71,26 @@ class _SplashScreenState extends State<SplashScreen> {
     Navigator.of(context).pushReplacement(
       MaterialPageRoute(builder: (_) => const RoleSelectionScreen()),
     );
+    } catch (e) { if (mounted) setState(() => _error = 'تعذر فتح بيانات المتجر. تحقق من التخزين ثم أعد المحاولة.'); }
   }
 
   Future<bool> _authHasManager() async {
-    try {
-      final result = await DatabaseHelper.instance.query(
+    final result = await DatabaseHelper.instance.query(
         'users',
         where: "role = 'manager'",
       );
-      return result.isNotEmpty;
-    } catch (e) {
-      return false;
-    }
+    return result.isNotEmpty;
   }
 
   @override
   Widget build(BuildContext context) {
+    final profile = context.watch<StoreProvider>().profile;
+    final fill = profile.adaptiveContrast ? profile.brandPrimary : profile.primary;
+    final ink = RetailDesign.inkOn(fill);
     return Scaffold(
-      backgroundColor: const Color(0xFF2E7D32),
-      body: Center(
-        child: Column(
+      backgroundColor: fill,
+      body: SafeArea(child: Center(
+        child: SingleChildScrollView(padding: const EdgeInsets.all(24), child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Container(
@@ -85,30 +100,33 @@ class _SplashScreenState extends State<SplashScreen> {
                 color: Colors.white,
                 borderRadius: BorderRadius.circular(25),
               ),
-              child: const Icon(Icons.toys, size: 50, color: Color(0xFF2E7D32)),
+              child: profile.logoPath.isEmpty
+                  ? Padding(padding: const EdgeInsets.all(10), child: Image.asset('assets/branding/retail_icon_master.png', fit: BoxFit.contain))
+                  : BrandLogo(size: 50, color: profile.primary),
             ),
             const SizedBox(height: 24),
-            const Text(
-              'بيت الطفل',
-              style: TextStyle(fontSize: 32, fontWeight: FontWeight.bold, color: Colors.white),
+            Text(
+              profile.name,
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 32 * profile.fontScale, fontWeight: FontWeight.bold, color: ink),
             ),
             const SizedBox(height: 8),
             Text(
-              'نظام إدارة محل ألعاب الأطفال',
+              RetailDesign.tr(context, 'نظام إدارة المتاجر ونقاط البيع', 'Retail management & POS'),
               style: TextStyle(
-                fontSize: 14,
-                color: Colors.white.withValues(alpha: 0.8),
+                fontSize: 14 * profile.fontScale,
+                color: ink,
               ),
             ),
             const SizedBox(height: 40),
-            const SizedBox(
+            if (_error != null) ...[Text(_error!, style: TextStyle(color: ink), textAlign: TextAlign.center), TextButton(onPressed: () { setState(() => _error = null); _initialize(); }, child: Text(RetailDesign.tr(context, 'إعادة المحاولة', 'Retry'), style: TextStyle(color: ink)))] else SizedBox(
               width: 35,
               height: 35,
-              child: CircularProgressIndicator(color: Colors.white, strokeWidth: 3),
+              child: CircularProgressIndicator(color: ink, strokeWidth: 3),
             ),
           ],
-        ),
-      ),
+        )),
+      )),
     );
   }
 }

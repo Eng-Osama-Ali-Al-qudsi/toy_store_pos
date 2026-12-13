@@ -1,3 +1,4 @@
+import '../../../../core/theme/retail_design.dart';
 import 'package:flutter/material.dart';
 
 import '../../../../core/database/database_helper.dart';
@@ -169,7 +170,7 @@ class _PurchasesScreenState extends State<PurchasesScreen>
     final id = purchase['id'] as int?;
     if (id == null) return;
 
-    final result = await Navigator.push(
+    await Navigator.push(
       context,
       MaterialPageRoute(
         builder: (_) => PurchaseDetailScreen(
@@ -179,7 +180,7 @@ class _PurchasesScreenState extends State<PurchasesScreen>
       ),
     );
 
-    if (result == true && mounted) {
+    if (mounted) {
       await _loadData(showLoader: false);
     }
   }
@@ -265,7 +266,7 @@ class _PurchasesScreenState extends State<PurchasesScreen>
           style: const TextStyle(fontWeight: FontWeight.w800),
         ),
       ),
-      body: _buildBody(context, purchases),
+      body: RetailWorkspace(child: _buildBody(context, purchases)),
     );
   }
 
@@ -479,7 +480,7 @@ class _PurchasesScreenState extends State<PurchasesScreen>
           ),
           const SizedBox(height: 20),
           Text(
-            _tr('إجمالي المشتريات', 'Total Purchases'),
+            _tr('إجمالي الأوامر (جميع الحالات)', 'Orders total (all statuses)'),
             style: TextStyle(
               color: Colors.white.withValues(alpha: 0.80),
               fontSize: 11,
@@ -505,6 +506,8 @@ class _PurchasesScreenState extends State<PurchasesScreen>
               );
             },
           ),
+          for (final note in (_stats['credit_notes'] as List? ?? const []))
+            Padding(padding:const EdgeInsets.only(top:8),child:Text('${_tr('إشعارات دائنة مرحلة','Posted credit notes')}: ${((note['amount_minor'] as int)/100).toStringAsFixed(2)} ${note['currency']}',style:const TextStyle(color:Colors.white))),
           const SizedBox(height: 16),
           Row(
             children: [

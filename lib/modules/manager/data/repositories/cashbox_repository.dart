@@ -1,3 +1,8 @@
+import '../../../../features/retail/data/journal_repository.dart';
+import '../../../../features/retail/domain/journal_rules.dart';
+import '../../../../features/retail/data/retail_repository.dart';
+import '../../../../features/retail/domain/retail_rules.dart';
+import '../../../../core/rbac/permission.dart';
 import 'package:uuid/uuid.dart';
 import '../../../../core/database/database_helper.dart';
 import '../../../../core/database/database_constants.dart';
@@ -81,6 +86,8 @@ class CashboxRepository {
     required int createdBy,
   }) async {
     return await _dbHelper.transaction((txn) async {
+      final actor=await RetailRepository.require(txn,Permission.withdrawCash);
+      if(actor!=createdBy||RetailRules.minor(amount)<=0||reason.trim().isEmpty)throw ArgumentError('حركة نقدية غير صالحة');
       // ✅ قراءة الرصيد الحالي
       final balanceResult = await txn.rawQuery(
         'SELECT COALESCE(SUM(CASE WHEN transaction_type IN ("SALE", "DEPOSIT", "RETURN") THEN amount ELSE -amount END), 0) as balance FROM ${DatabaseConstants.tableCashboxTransactions}',
@@ -92,7 +99,7 @@ class CashboxRepository {
         throw Exception('الرصيد غير كافٍ. المتوفر: $currentBalance');
       }
 
-      return await txn.insert(
+      final movementId = await txn.insert(
         DatabaseConstants.tableCashboxTransactions,
         {
           'uuid': _uuid.v4(),
@@ -108,6 +115,8 @@ class CashboxRepository {
           'sync_status': 'pending',
         },
       );
+      await JournalRepository.post(txn,source:'cashbox_manual',sourceId:movementId,actor:actor,date:_getTodayDateString(),currency:await JournalRepository.currency(txn),pairs:[JournalPair(JournalRules.clearing,'1000:CASH',RetailRules.minor(amount))]);
+      return movementId;
     });
   }
 
@@ -117,12 +126,14 @@ class CashboxRepository {
     required int createdBy,
   }) async {
     return await _dbHelper.transaction((txn) async {
+      final actor=await RetailRepository.require(txn,Permission.depositCash);
+      if(actor!=createdBy||RetailRules.minor(amount)<=0||reason.trim().isEmpty)throw ArgumentError('حركة نقدية غير صالحة');
       final balanceResult = await txn.rawQuery(
         'SELECT COALESCE(SUM(CASE WHEN transaction_type IN ("SALE", "DEPOSIT", "RETURN") THEN amount ELSE -amount END), 0) as balance FROM ${DatabaseConstants.tableCashboxTransactions}',
       );
       final currentBalance = (balanceResult.first['balance'] as num?)?.toDouble() ?? 0;
 
-      return await txn.insert(
+      final movementId = await txn.insert(
         DatabaseConstants.tableCashboxTransactions,
         {
           'uuid': _uuid.v4(),
@@ -138,6 +149,8 @@ class CashboxRepository {
           'sync_status': 'pending',
         },
       );
+      await JournalRepository.post(txn,source:'cashbox_manual',sourceId:movementId,actor:actor,date:_getTodayDateString(),currency:await JournalRepository.currency(txn),pairs:[JournalPair('1000:CASH',JournalRules.clearing,RetailRules.minor(amount))]);
+      return movementId;
     });
   }
 }

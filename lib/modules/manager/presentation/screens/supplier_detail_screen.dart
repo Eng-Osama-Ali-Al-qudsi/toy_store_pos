@@ -1,3 +1,4 @@
+import '../../../../core/theme/retail_design.dart';
 import 'package:flutter/material.dart';
 import '../../../../core/database/database_helper.dart';
 import '../../../../core/localization/app_localizations.dart';
@@ -100,7 +101,7 @@ class _SupplierDetailScreenState extends State<SupplierDetailScreen> {
         ],
       ),
       body: _isLoading
-          ? const Center(child: CircularProgressIndicator())
+          ? const RetailStatus.loading()
           : SingleChildScrollView(
         padding: EdgeInsets.fromLTRB(
           16,
@@ -247,7 +248,7 @@ class _SupplierDetailScreenState extends State<SupplierDetailScreen> {
           Text(label, style: TextStyle(fontSize: 11, color: colorScheme.onSurfaceVariant)),
           const SizedBox(height: 2),
           Text(
-            '${value.toStringAsFixed(0)}',
+            value.toStringAsFixed(0),
             style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: color),
           ),
         ],

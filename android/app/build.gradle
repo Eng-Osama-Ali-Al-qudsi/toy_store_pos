@@ -22,6 +22,16 @@ if (flutterVersionName == null) {
     flutterVersionName = "1.0"
 }
 
+// Secrets are injected by the local operator; never store them in source.
+def releaseStore = System.getenv('RETAIL_KEYSTORE_PATH')
+def releaseStorePassword = System.getenv('RETAIL_KEYSTORE_PASSWORD')
+def releaseAlias = System.getenv('RETAIL_KEY_ALIAS')
+def releaseKeyPassword = System.getenv('RETAIL_KEY_PASSWORD')
+def hasReleaseCredentials = [releaseStore, releaseStorePassword, releaseAlias, releaseKeyPassword].every { it != null && !it.trim().isEmpty() }
+
+def releaseStoreFile = hasReleaseCredentials ? new File(releaseStore) : null
+def externalReleaseKey = hasReleaseCredentials && releaseStoreFile.isAbsolute() && releaseStoreFile.isFile() && !releaseStoreFile.canonicalFile.toPath().startsWith(rootProject.projectDir.parentFile.canonicalFile.toPath())
+
 android {
     namespace = "com.toystore.toy_store_pos"
     compileSdk = 36
@@ -44,10 +54,29 @@ android {
         versionName = flutterVersionName
     }
 
+    signingConfigs {
+        if (externalReleaseKey) {
+            release {
+                storeFile releaseStoreFile
+                storePassword releaseStorePassword
+                keyAlias releaseAlias
+                keyPassword releaseKeyPassword
+            }
+        }
+    }
     buildTypes {
         release {
-            signingConfig = signingConfigs.debug
+            if (externalReleaseKey) {
+                signingConfig = signingConfigs.release
+            }
         }
+    }
+}
+
+// Fail closed rather than emit an unsigned or debug-signed release artifact.
+gradle.taskGraph.whenReady { graph ->
+    if (!externalReleaseKey && graph.allTasks.any { it.project == project && it.name.toLowerCase(java.util.Locale.ROOT).contains('release') }) {
+        throw new GradleException('Release requires an existing external keystore and all four RETAIL_* signing variables. Debug builds are unaffected.')
     }
 }
 

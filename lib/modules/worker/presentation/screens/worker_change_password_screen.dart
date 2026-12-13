@@ -1,5 +1,7 @@
+import '../../../../core/theme/retail_design.dart';
 import 'package:flutter/material.dart';
 import '../../../../core/auth/password_hasher.dart';
+import '../../../../core/auth/session_manager.dart';
 import '../../../../core/database/database_helper.dart';
 import '../../../../core/database/database_constants.dart';
 import '../../../manager/data/models/user_model.dart';
@@ -36,9 +38,8 @@ class _WorkerChangePasswordScreenState extends State<WorkerChangePasswordScreen>
   Future<void> _changePassword() async {
     if (_formKey.currentState!.validate()) {
       // التحقق من كلمة المرور الحالية
-      final currentHash = PasswordHasher.hashPassword(_currentPasswordController.text);
-
-      if (currentHash != widget.user.passwordHash) {
+      final current=await SessionManager.instance.getCurrentUser();
+      if (current==null || current.id!=widget.user.id || !await PasswordHasher.verifyAsync(_currentPasswordController.text,current.passwordHash)) {
         _showMessage('كلمة المرور الحالية غير صحيحة');
         return;
       }
@@ -53,7 +54,7 @@ class _WorkerChangePasswordScreenState extends State<WorkerChangePasswordScreen>
       final result = await _dbHelper.update(
         DatabaseConstants.tableUsers,
         {
-          'password_hash': PasswordHasher.hashPassword(_newPasswordController.text),
+          'password_hash': await PasswordHasher.hashAsync(_newPasswordController.text),
           'must_change_password': 0,
           'updated_at': DateTime.now().toIso8601String(),
         },
@@ -85,7 +86,7 @@ class _WorkerChangePasswordScreenState extends State<WorkerChangePasswordScreen>
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('تغيير كلمة المرور')),
-      body: SingleChildScrollView(
+      body: RetailFormScroll(
         padding: const EdgeInsets.all(16),
         child: Container(
           padding: const EdgeInsets.all(24),

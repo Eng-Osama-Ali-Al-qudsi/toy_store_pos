@@ -1,3 +1,4 @@
+import '../../../../core/theme/retail_design.dart';
 import 'package:flutter/material.dart';
 import '../../../../core/database/database_helper.dart';
 import '../../../../core/localization/app_localizations.dart';
@@ -21,6 +22,7 @@ class _CashboxScreenState extends State<CashboxScreen> {
   double _totalWithdrawals = 0;
   List<Map<String, dynamic>> _transactions = [];
   bool _isLoading = true;
+  String? _error;
 
   @override
   void initState() {
@@ -47,10 +49,11 @@ class _CashboxScreenState extends State<CashboxScreen> {
           _totalWithdrawals = withdrawals;
           _transactions = transactions;
           _isLoading = false;
+          _error=null;
         });
       }
     } catch (e) {
-      if (mounted) setState(() => _isLoading = false);
+      if (mounted) setState(() {_isLoading=false;_error='$e';});
     }
   }
 
@@ -226,8 +229,10 @@ class _CashboxScreenState extends State<CashboxScreen> {
             );
             await _loadData();
             if (mounted) {
+              if (!context.mounted) return;
+              final messenger = ScaffoldMessenger.of(context);
               Navigator.pop(context);
-              ScaffoldMessenger.of(context).showSnackBar(
+              messenger.showSnackBar(
                 SnackBar(
                   content: Text(_tr('تم السحب بنجاح', 'Withdrawal successful')),
                   backgroundColor: const Color(0xFF4CAF50),
@@ -235,7 +240,7 @@ class _CashboxScreenState extends State<CashboxScreen> {
               );
             }
           } catch (e) {
-            if (mounted) {
+            if (context.mounted) {
               ScaffoldMessenger.of(context).showSnackBar(
                 SnackBar(
                   content: Text(e.toString().replaceAll('Exception: ', '')),
@@ -264,8 +269,10 @@ class _CashboxScreenState extends State<CashboxScreen> {
             );
             await _loadData();
             if (mounted) {
+              if (!context.mounted) return;
+              final messenger = ScaffoldMessenger.of(context);
               Navigator.pop(context);
-              ScaffoldMessenger.of(context).showSnackBar(
+              messenger.showSnackBar(
                 SnackBar(
                   content: Text(_tr('تم الإيداع بنجاح', 'Deposit successful')),
                   backgroundColor: const Color(0xFF4CAF50),
@@ -273,7 +280,7 @@ class _CashboxScreenState extends State<CashboxScreen> {
               );
             }
           } catch (e) {
-            if (mounted) {
+            if (context.mounted) {
               ScaffoldMessenger.of(context).showSnackBar(
                 SnackBar(
                   content: Text(e.toString().replaceAll('Exception: ', '')),
@@ -297,13 +304,14 @@ class _CashboxScreenState extends State<CashboxScreen> {
       appBar: AppBar(
         title: Text(_tr('الخزنة', 'Cashbox')),
         actions: [
+          IconButton(icon:const Icon(Icons.refresh),onPressed:_isLoading?null:_loadData,tooltip:_tr('تحديث','Refresh')),
           IconButton(icon: const Icon(Icons.add), onPressed: _showDepositDialog, tooltip: _tr('إيداع', 'Deposit')),
           IconButton(icon: const Icon(Icons.remove), onPressed: _showWithdrawDialog, tooltip: _tr('سحب', 'Withdraw')),
         ],
       ),
       body: _isLoading
-          ? const Center(child: CircularProgressIndicator())
-          : SingleChildScrollView(
+          ? const RetailStatus.loading()
+          : _error!=null?RetailStatus.error(message:_error): SingleChildScrollView(
         // ✅ Padding سفلي ديناميكي = 16 + ارتفاع شريط النظام
         padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + bottomInset + 16),
         child: Column(
@@ -314,7 +322,7 @@ class _CashboxScreenState extends State<CashboxScreen> {
               decoration: BoxDecoration(
                 gradient: LinearGradient(
                   colors: _currentBalance >= 0
-                      ? [const Color(0xFF2E7D32), const Color(0xFF1B5E20)]
+                      ? [colorScheme.primary, colorScheme.primary]
                       : [const Color(0xFFF44336), const Color(0xFFC62828)],
                   begin: Alignment.topRight,
                   end: Alignment.bottomLeft,
@@ -326,7 +334,7 @@ class _CashboxScreenState extends State<CashboxScreen> {
                   Text(_tr('الرصيد الحالي', 'Current Balance'), style: const TextStyle(color: Colors.white, fontSize: 14)),
                   const SizedBox(height: 8),
                   Text(
-                    '${_currentBalance.toStringAsFixed(0)}',
+                    _currentBalance.toStringAsFixed(2),
                     style: const TextStyle(color: Colors.white, fontSize: 36, fontWeight: FontWeight.bold),
                   ),
                 ],
@@ -336,11 +344,11 @@ class _CashboxScreenState extends State<CashboxScreen> {
             Row(
               children: [
                 Expanded(
-                  child: _buildStatCard(context, _tr('الإيداعات', 'Deposits'), _totalDeposits, Icons.arrow_downward, const Color(0xFF4CAF50)),
+                  child: _buildStatCard(context, _tr('إجمالي الإيداعات', 'Total deposits'), _totalDeposits, Icons.arrow_downward, const Color(0xFF4CAF50)),
                 ),
                 const SizedBox(width: 10),
                 Expanded(
-                  child: _buildStatCard(context, _tr('السحوبات', 'Withdrawals'), _totalWithdrawals, Icons.arrow_upward, const Color(0xFFF44336)),
+                  child: _buildStatCard(context, _tr('إجمالي السحوبات', 'Total withdrawals'), _totalWithdrawals, Icons.arrow_upward, const Color(0xFFF44336)),
                 ),
               ],
             ),
@@ -383,7 +391,7 @@ class _CashboxScreenState extends State<CashboxScreen> {
           const SizedBox(height: 8),
           Text(label, style: TextStyle(fontSize: 11, color: colorScheme.onSurfaceVariant)),
           const SizedBox(height: 4),
-          Text('${value.toStringAsFixed(0)}', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: color)),
+          Text(value.toStringAsFixed(0), style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: color)),
         ],
       ),
     );

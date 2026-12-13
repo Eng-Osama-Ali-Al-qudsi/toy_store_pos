@@ -5,13 +5,20 @@ import 'package:path_provider/path_provider.dart';
 import 'package:sqflite/sqflite.dart';
 import '../constants/app_constants.dart';
 import 'database_constants.dart';
+import '../store/store_schema.dart';
+import '../store/receipt_schema.dart';
+import '../../features/retail/data/retail_schema.dart';
+import '../../features/retail/data/closure_schema.dart';
+import '../../features/retail/data/accounting_schema.dart';
+import '../../features/retail/data/purchase_return_schema.dart';
+import '../../features/retail/data/credit_schema.dart';
 
 class DatabaseHelper {
   DatabaseHelper._privateConstructor();
   static final DatabaseHelper instance = DatabaseHelper._privateConstructor();
 
   static Database? _database;
-  static const int _dbVersion = 4;
+  static const int _dbVersion = 11;
 
   Future<Database> get database async {
     if (_database != null) return _database!;
@@ -34,6 +41,16 @@ class DatabaseHelper {
 
   Future<void> _onConfigure(Database db) async {
     await db.execute('PRAGMA foreign_keys = ON');
+    final version = await db.getVersion();
+    if (version > 0 && version < _dbVersion) {
+      final checkpoint = await db.rawQuery('PRAGMA wal_checkpoint(FULL)');
+      if (checkpoint.isNotEmpty && (checkpoint.first.values.first as num) != 0) {
+        throw StateError('تعذر تجهيز النسخة الاحتياطية قبل الترقية');
+      }
+      final original = File(db.path);
+      final backup = await original.copy('${db.path}.pre_v$version.${DateTime.now().microsecondsSinceEpoch}.bak');
+      if (await backup.length() != await original.length()) throw StateError('نسخة احتياطية غير مكتملة');
+    }
   }
 
   Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
@@ -97,42 +114,70 @@ class DatabaseHelper {
     }
 
     if (oldVersion < 4) {
-      // ✅ إضافة أعمدة جدول المشتريات
-      try {
-        await db.execute('ALTER TABLE purchases ADD COLUMN status TEXT DEFAULT \'received\'');
-      } catch (e) {}
-      try {
-        await db.execute('ALTER TABLE purchases ADD COLUMN expected_delivery_date DATETIME');
-      } catch (e) {}
-      try {
-        await db.execute('ALTER TABLE purchases ADD COLUMN sent_at DATETIME');
-      } catch (e) {}
-      try {
-        await db.execute('ALTER TABLE purchases ADD COLUMN received_at DATETIME');
-      } catch (e) {}
-      try {
-        await db.execute('ALTER TABLE purchases ADD COLUMN canceled_at DATETIME');
-      } catch (e) {}
-      try {
-        await db.execute('ALTER TABLE purchases ADD COLUMN cancel_reason TEXT');
-      } catch (e) {}
-      try {
-        await db.execute('ALTER TABLE purchases ADD COLUMN payment_type TEXT DEFAULT \'credit\'');
-      } catch (e) {}
-      try {
-        await db.execute('ALTER TABLE purchases ADD COLUMN business_date TEXT');
-      } catch (e) {}
-
-      try {
-        await db.rawUpdate('UPDATE purchases SET business_date = substr(purchase_date, 1, 10) WHERE business_date IS NULL');
-      } catch (e) {}
-      try {
-        await db.rawUpdate('UPDATE purchases SET payment_type = \'credit\' WHERE payment_type IS NULL');
-      } catch (e) {}
-      try {
-        await db.rawUpdate('UPDATE purchases SET status = \'received\' WHERE status IS NULL');
-      } catch (e) {}
+      // Older installations may already contain some of these columns.
+      final info = await db.rawQuery('PRAGMA table_info(purchases)');
+      final names = info.map((row) => row['name']).toSet();
+      const additions = <String, String>{
+        'status': "TEXT DEFAULT 'received'", 'expected_delivery_date': 'DATETIME',
+        'sent_at': 'DATETIME', 'received_at': 'DATETIME', 'canceled_at': 'DATETIME',
+        'cancel_reason': 'TEXT', 'payment_type': "TEXT DEFAULT 'credit'", 'business_date': 'TEXT',
+      };
+      for (final entry in additions.entries) {
+        if (!names.contains(entry.key)) await db.execute('ALTER TABLE purchases ADD COLUMN ${entry.key} ${entry.value}');
+      }
+      await db.rawUpdate("UPDATE purchases SET business_date = substr(purchase_date, 1, 10) WHERE business_date IS NULL");
+      await db.rawUpdate("UPDATE purchases SET payment_type = 'credit' WHERE payment_type IS NULL");
+      await db.rawUpdate("UPDATE purchases SET status = 'received' WHERE status IS NULL");
     }
+    if (oldVersion < 5) {
+      await _applyStoreV5(db);
+      await db.rawInsert("INSERT OR IGNORE INTO store_settings(key,value) VALUES('business_type','toys')");
+      // Do not fabricate historic invoice metadata; legacy invoices use a labeled fallback.
+    }
+    if (oldVersion < 6) { await _applyRetailV6(db); }
+    if (oldVersion < 7) { await _applyRetailV7(db); }
+    if (oldVersion < 8) { await _applyRetailV8(db); }
+    if (oldVersion < 9) { await _applyRetailV9(db); }
+    if (oldVersion < 10) { await _applyRetailV10(db); }
+    if (oldVersion < 11) { await _applyReceiptV11(db); }
+  }
+
+  Future<void> _applyReceiptV11(Database db) async {
+    for (final sql in receiptSchemaV11) { await db.execute(sql); }
+  }
+
+  Future<void> _applyRetailV10(Database db) async {
+    for (final sql in retailSchemaV10) { await db.execute(sql); }
+  }
+
+  Future<void> _applyRetailV9(Database db) async {
+    for (final sql in retailSchemaV9) { await db.execute(sql); }
+  }
+
+  Future<void> _applyRetailV8(Database db) async {
+    for (final sql in retailSchemaV8) { await db.execute(sql); }
+  }
+
+  Future<void> _applyRetailV7(Database db) async {
+    for (final sql in retailSchemaV7) { await db.execute(sql); }
+  }
+
+  Future<void> _applyRetailV6(Database db) async {
+    for (final sql in retailSchemaV6) { await db.execute(sql); }
+    final settings=await db.query('store_settings');
+    final map={for(final r in settings)r['key']:r['value']};
+    final names={'general':'متجر عام','grocery':'بقالة','shoes':'أحذية','toys':'ألعاب','bags':'حقائب','clothing':'ملابس','perfume':'عطور','electronics':'إلكترونيات','home':'أدوات منزلية'};
+    final type=map['business_type'];
+    final name=(type=='custom'?map['business_custom']:names[type]) as String?;
+    if(name!=null && name.trim().isNotEmpty){
+      await db.insert('retail_businesses',{'name':name},conflictAlgorithm:ConflictAlgorithm.ignore);
+      final rows=await db.query('retail_businesses',where:'name=? COLLATE NOCASE',whereArgs:[name]);
+      await db.insert('store_settings',{'key':'retail_business_id','value':'${rows.single['id']}'},conflictAlgorithm:ConflictAlgorithm.ignore);
+    }
+  }
+
+  Future<void> _applyStoreV5(Database db) async {
+    for (final sql in storeSchemaV5) { await db.execute(sql); }
   }
 
   Future<void> _createDB(Database db, int version) async {
@@ -171,6 +216,13 @@ class DatabaseHelper {
     await _createSupplierPaymentsTable(db);
 
     await _insertDefaultData(db);
+    await _applyStoreV5(db);
+    await _applyRetailV6(db);
+    await _applyRetailV7(db);
+    await _applyRetailV8(db);
+    await _applyRetailV9(db);
+    await _applyRetailV10(db);
+    await _applyReceiptV11(db);
   }
 
   Future<void> _createUsersTable(Database db) async {
@@ -852,21 +904,12 @@ class DatabaseHelper {
       'sync_status': 'pending',
     });
 
-    final categories = [
-      {'uuid': 'cat-001', 'name': 'ألعاب أطفال', 'description': 'ألعاب متنوعة للأطفال'},
-      {'uuid': 'cat-002', 'name': 'دمى', 'description': 'دمى وعرائس'},
-      {'uuid': 'cat-003', 'name': 'سيارات', 'description': 'سيارات ومركبات'},
-      {'uuid': 'cat-004', 'name': 'ألعاب تعليمية', 'description': 'ألعاب تعليمية وتنموية'},
-      {'uuid': 'cat-005', 'name': 'دراجات', 'description': 'دراجات وسكوتر'},
-    ];
-
-    for (var category in categories) {
-      await db.insert(DatabaseConstants.tableCategories, category);
-    }
+    await db.insert(DatabaseConstants.tableCategories, {'uuid': 'cat-general', 'name': 'عام'});
 
     final settings = [
-      {'key': 'store_name', 'value': 'محل بيت الطفل للألعاب'},
-      {'key': 'store_address', 'value': 'صنعاء، اليمن'},
+      {'key': 'business_type', 'value': 'general'},
+      {'key': 'store_name', 'value': 'نظام إدارة المتاجر'},
+      {'key': 'store_address', 'value': ''},
       {'key': 'store_phone', 'value': ''},
       {'key': 'default_currency', 'value': 'YER'},
       {'key': 'tax_enabled', 'value': 'false'},
@@ -918,5 +961,6 @@ class DatabaseHelper {
   Future<void> close() async {
     final db = await database;
     await db.close();
+    _database = null;
   }
 }

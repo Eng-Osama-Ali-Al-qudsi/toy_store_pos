@@ -1,3 +1,4 @@
+import '../../../../core/theme/retail_design.dart';
 import 'package:flutter/material.dart';
 import '../../../../core/localization/app_localizations.dart';
 import '../../../manager/data/models/user_model.dart';
@@ -14,7 +15,7 @@ class WorkerProfileScreen extends StatelessWidget {
 
     return Scaffold(
       appBar: AppBar(title: Text(l10n.account)),
-      body: SingleChildScrollView(
+      body: RetailFormScroll(
         padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
