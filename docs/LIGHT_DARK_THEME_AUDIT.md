@@ -1,0 +1,3 @@
+# V9.1.0 — تدقيق الوضعين
+
+Reported defects: unselected labels on Home period ChoiceChip, display preference preview chips, identity preset chips invisible on light background. Source: app.dart had unsafe inherited label colors. New chip theme sets color per state, explicit label ink/secondary ink/checkmark/icon and outline. Home and preview labels resolve against actual backgrounds; nav icon contrast uses actual indicator fill. Audit remaining hard-coded colors in legacy screens using COLOR_CONTRAST_VALIDATION and inventory; no full rendering proof. Disabled controls have a distinct background; their actual glyphs need device/widget verification.

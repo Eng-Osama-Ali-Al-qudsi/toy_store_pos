@@ -1,0 +1,21 @@
+-- V6 DDL only; Dart migration also maps legacy activity.
+CREATE TABLE retail_businesses (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE, active INTEGER NOT NULL DEFAULT 1 CHECK(active IN (0,1)));
+CREATE TABLE retail_fields (id INTEGER PRIMARY KEY, business_id INTEGER REFERENCES retail_businesses(id), category_id INTEGER REFERENCES categories(id), name TEXT NOT NULL, kind TEXT NOT NULL CHECK(kind IN ('text','integer','decimal','date','time','choice','multi','boolean','color','size','image','barcode','unit')), options TEXT NOT NULL DEFAULT '[]', required INTEGER NOT NULL DEFAULT 0 CHECK(required IN (0,1)), active INTEGER NOT NULL DEFAULT 1 CHECK(active IN (0,1)), position INTEGER NOT NULL DEFAULT 0, pattern TEXT NOT NULL DEFAULT '');
+CREATE TABLE retail_field_values (product_id INTEGER NOT NULL REFERENCES products(id), field_id INTEGER NOT NULL REFERENCES retail_fields(id), value TEXT NOT NULL, updated_at TEXT NOT NULL, PRIMARY KEY(product_id,field_id));
+CREATE TABLE retail_variants (product_id INTEGER PRIMARY KEY REFERENCES products(id), parent_id INTEGER NOT NULL REFERENCES products(id), attributes TEXT NOT NULL, CHECK(product_id <> parent_id), UNIQUE(parent_id,attributes));
+CREATE TABLE retail_units (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE, dimension TEXT NOT NULL);
+CREATE TABLE retail_product_units (product_id INTEGER NOT NULL REFERENCES products(id), unit_id INTEGER NOT NULL REFERENCES retail_units(id), numerator INTEGER NOT NULL CHECK(numerator > 0), denominator INTEGER NOT NULL CHECK(denominator > 0), PRIMARY KEY(product_id,unit_id));
+CREATE TABLE retail_product_base (product_id INTEGER PRIMARY KEY REFERENCES products(id), unit_id INTEGER NOT NULL REFERENCES retail_units(id));
+CREATE TABLE retail_money_purchases (purchase_id INTEGER PRIMARY KEY REFERENCES purchases(id), total_minor INTEGER NOT NULL, currency TEXT NOT NULL, posted INTEGER NOT NULL DEFAULT 0 CHECK(posted IN (0,1)));
+CREATE TABLE retail_money_sales (sale_id INTEGER PRIMARY KEY REFERENCES sales(id), total_minor INTEGER NOT NULL, scale INTEGER NOT NULL CHECK(scale=2), currency TEXT NOT NULL);
+CREATE TABLE retail_money_items (sale_item_id INTEGER PRIMARY KEY REFERENCES sale_items(id), price_minor INTEGER NOT NULL, cost_minor INTEGER NOT NULL, total_minor INTEGER NOT NULL);
+CREATE TABLE retail_refunds (id INTEGER PRIMARY KEY, request_id TEXT NOT NULL UNIQUE, return_id INTEGER NOT NULL UNIQUE REFERENCES returns(id), amount_minor INTEGER NOT NULL CHECK(amount_minor >= 0), currency TEXT NOT NULL);
+CREATE TABLE retail_refund_lines (return_id INTEGER NOT NULL REFERENCES returns(id), sale_item_id INTEGER NOT NULL REFERENCES sale_items(id), quantity INTEGER NOT NULL CHECK(quantity>0), amount_minor INTEGER NOT NULL CHECK(amount_minor>=0), PRIMARY KEY(return_id,sale_item_id));
+CREATE INDEX idx_retail_field_search ON retail_field_values(field_id,value);
+CREATE INDEX idx_retail_variant_parent ON retail_variants(parent_id);
+CREATE INDEX idx_retail_refund_item ON retail_refund_lines(sale_item_id);
+INSERT INTO retail_units(name,dimension) VALUES ('قطعة','count'),('زوج','count'),('علبة','count'),('كرتون','count'),('جرام','mass'),('كيلو','mass'),('ملليلتر','volume'),('لتر','volume'),('سنتيمتر','length'),('متر','length'),('ياردة','length');
+INSERT INTO retail_businesses(name) VALUES ('متجر عام'),('بقالة'),('أحذية'),('ألعاب'),('حقائب'),('ملابس'),('عطور'),('إلكترونيات'),('أدوات منزلية'),('أقمشة'),('جملة'),('تجزئة');
+CREATE TRIGGER retail_variant_parent_guard BEFORE INSERT ON retail_variants WHEN EXISTS(SELECT 1 FROM retail_variants WHERE product_id=NEW.parent_id OR parent_id=NEW.product_id) BEGIN SELECT RAISE(ABORT,'nested variant'); END;
+CREATE TRIGGER retail_unit_dimension_guard BEFORE INSERT ON retail_product_units WHEN NOT EXISTS(SELECT 1 FROM retail_product_base b JOIN retail_units u ON u.id=b.unit_id JOIN retail_units v ON v.id=NEW.unit_id WHERE b.product_id=NEW.product_id AND u.dimension=v.dimension) BEGIN SELECT RAISE(ABORT,'incompatible unit'); END;
+CREATE TRIGGER retail_refund_quantity_guard BEFORE INSERT ON retail_refund_lines WHEN NEW.quantity + COALESCE((SELECT SUM(quantity) FROM retail_refund_lines WHERE sale_item_id=NEW.sale_item_id),0) > (SELECT quantity FROM sale_items WHERE id=NEW.sale_item_id) BEGIN SELECT RAISE(ABORT,'refund exceeds quantity'); END;

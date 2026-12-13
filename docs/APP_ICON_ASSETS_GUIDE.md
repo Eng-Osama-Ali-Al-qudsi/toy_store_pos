@@ -1,0 +1,3 @@
+# V9.1.0 — أيقونة Android
+
+Actual resources: assets/branding/retail_icon_master.png (1024 square, original storefront graphic), legacy Android mipmap mdpi/hdpi/xhdpi/xxhdpi/xxxhdpi 48/72/96/144/192 px, adaptive v26 foreground/background, v33 monochrome, drawable-nodpi splash mark and updated launch background. Flutter splash uses bundled generic symbol if no store logo is configured. Store identity logo remains user-specific; application ID and certificate settings unchanged. Host checks PNG dimensions and XML parsing. Android aapt/Gradle rendering/masks/launch verification not run; OS-specific Android 12+ splash behavior requires phone test.

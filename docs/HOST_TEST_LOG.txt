@@ -1,0 +1,161 @@
+test_actual_trial_movement_sql (verify_release_v600.ReleaseV600.test_actual_trial_movement_sql) ... ok
+test_display_setting_keys_compatible_with_schema (verify_release_v600.ReleaseV600.test_display_setting_keys_compatible_with_schema) ... ok
+test_new_sources_have_local_import_targets_and_strict_gates (verify_release_v600.ReleaseV600.test_new_sources_have_local_import_targets_and_strict_gates) ... ok
+test_actual_credit_report_groups_currency_and_overdue (verify_release_v700.ReleaseV700.test_actual_credit_report_groups_currency_and_overdue) ... ok
+test_additive_migration_preserves_all_v9_rows (verify_release_v700.ReleaseV700.test_additive_migration_preserves_all_v9_rows) ... ok
+test_exact_balance_and_existing_report_query_after_collection (verify_release_v700.ReleaseV700.test_exact_balance_and_existing_report_query_after_collection) ... ok
+test_refund_allocation_guard_and_rollback (verify_release_v700.ReleaseV700.test_refund_allocation_guard_and_rollback) ... ok
+test_source_guard_and_dependencies (verify_release_v700.ReleaseV700.test_source_guard_and_dependencies) ... ok
+test_bootstrap_tables_accept_zero_wallet_and_rollback (verify_release_v800.ReleaseV800.test_bootstrap_tables_accept_zero_wallet_and_rollback) ... ok
+test_operator_fixed_test_is_exact (verify_release_v800.ReleaseV800.test_operator_fixed_test_is_exact) ... ok
+test_signing_draft_and_version_source_guards (verify_release_v800.ReleaseV800.test_signing_draft_and_version_source_guards) ... ok
+test_actual_additive_receipt_schema_preserves_financial_rows (verify_release_v900.ReleaseV900.test_actual_additive_receipt_schema_preserves_financial_rows) ... ok
+test_snapshot_and_backup_wiring (verify_release_v900.ReleaseV900.test_snapshot_and_backup_wiring) ... ok
+test_snapshot_storage_survives_identity_edit_and_rollback (verify_release_v900.ReleaseV900.test_snapshot_storage_survives_identity_edit_and_rollback) ... ok
+test_actual_source_wiring (verify_release_v910.ReleaseV910.test_actual_source_wiring) ... ok
+test_actual_user_activity_sql_without_cross_user_attribution (verify_release_v910.ReleaseV910.test_actual_user_activity_sql_without_cross_user_attribution) ... ok
+test_existing_permission_and_session_audit_storage_without_schema_change (verify_release_v910.ReleaseV910.test_existing_permission_and_session_audit_storage_without_schema_change) ... ok
+test_native_icon_resources_exist_and_parse (verify_release_v910.ReleaseV910.test_native_icon_resources_exist_and_parse) ... ok
+test_dart_delimiter_regression_in_all_source_and_test_files (verify_release_v911.ReleaseV911.test_dart_delimiter_regression_in_all_source_and_test_files) ... ok
+test_lexical_check_detects_original_failure_patterns (verify_release_v911.ReleaseV911.test_lexical_check_detects_original_failure_patterns) ... ok
+test_category_suggestion_is_non_destructive (verify_source.Verify.test_category_suggestion_is_non_destructive) ... ok
+test_duplicate_invoice_rolls_back (verify_source.Verify.test_duplicate_invoice_rolls_back) ... ok
+test_fresh_schema_additions (verify_source.Verify.test_fresh_schema_additions) ... ok
+test_historical_name_snapshot (verify_source.Verify.test_historical_name_snapshot) ... ok
+test_legacy_migration_preserves_every_original_column (verify_source.Verify.test_legacy_migration_preserves_every_original_column) ... ok
+test_package_and_database_identifiers_preserved (verify_source.Verify.test_package_and_database_identifiers_preserved) ... ok
+test_relative_dart_imports_resolve (verify_source.Verify.test_relative_dart_imports_resolve) ... ok
+test_stabilization_dependency_and_strict_analysis_gate (verify_v411.Stabilization.test_stabilization_dependency_and_strict_analysis_gate) ... ok
+test_v8_literal_fixture_sql (verify_v411.Stabilization.test_v8_literal_fixture_sql) ... ok
+test_v9_literal_fixture_sql (verify_v411.Stabilization.test_v9_literal_fixture_sql) ... ok
+test_actual_period_report_tax_and_count_adjustments (verify_v5.V5.test_actual_period_report_tax_and_count_adjustments) ... ok
+test_actual_report_queries_mixed_payment_and_refunded_tax (verify_v5.V5.test_actual_report_queries_mixed_payment_and_refunded_tax) ... ok
+test_actual_sales_list_does_not_duplicate_mixed_invoice (verify_v5.V5.test_actual_sales_list_does_not_duplicate_mixed_invoice) ... ok
+test_activity_and_fields_retained_when_switching (verify_v6.V6.test_activity_and_fields_retained_when_switching) ... ok
+test_empty_schema_v6 (verify_v6.V6.test_empty_schema_v6) ... ok
+test_integer_snapshots_preserve_legacy_amount (verify_v6.V6.test_integer_snapshots_preserve_legacy_amount) ... ok
+test_logical_restore_roundtrip_and_failure_rollback (verify_v6.V6.test_logical_restore_roundtrip_and_failure_rollback) ... ok
+test_migration_v4_v5_v6_preserves_33_tables (verify_v6.V6.test_migration_v4_v5_v6_preserves_33_tables) ... ok
+test_pbkdf2_reference_vector (verify_v6.V6.test_pbkdf2_reference_vector) ... ok
+test_permission_explicit_deny_persists (verify_v6.V6.test_permission_explicit_deny_persists) ... ok
+test_purchase_posting_marker_and_rollback (verify_v6.V6.test_purchase_posting_marker_and_rollback) ... ok
+test_refund_over_quantity_and_atomic_rollback (verify_v6.V6.test_refund_over_quantity_and_atomic_rollback) ... ok
+test_source_wiring (verify_v6.V6.test_source_wiring) ... ok
+test_units_dimension_guard_and_exact_conversion_reference (verify_v6.V6.test_units_dimension_guard_and_exact_conversion_reference) ... ok
+test_variant_separate_stock_and_unique_mapping (verify_v6.V6.test_variant_separate_stock_and_unique_mapping) ... ok
+test_crypto_reference_envelope_tamper (verify_v7.V7.test_crypto_reference_envelope_tamper) ... <frozen importlib._bootstrap>:1349: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7fed614f35b0>
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+<frozen importlib._bootstrap>:1349: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7fed614f34c0>
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+<frozen importlib._bootstrap>:1349: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7fed614f3790>
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+<frozen importlib._bootstrap>:1349: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7fed614f33d0>
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+<frozen importlib._bootstrap>:1349: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7fed61311120>
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+<frozen importlib._bootstrap>:1349: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7fed613117b0>
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+<frozen importlib._bootstrap>:1349: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7fed61311990>
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+<frozen importlib._bootstrap>:1349: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7fed61311a80>
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+<frozen importlib._bootstrap>:1349: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7fed61311b70>
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+<frozen importlib._bootstrap>:1349: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7fed61311d50>
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+<frozen importlib._bootstrap>:1349: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7fed61311f30>
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+<frozen importlib._bootstrap>:1349: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7fed61311c60>
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+<frozen importlib._bootstrap>:1349: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7fed613123e0>
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+<frozen importlib._bootstrap>:1349: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7fed613122f0>
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+<frozen importlib._bootstrap>:1349: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7fed61311210>
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+ok
+test_field_history_reference_and_rollback (verify_v7.V7.test_field_history_reference_and_rollback) ... ok
+test_fresh_v7_schema (verify_v7.V7.test_fresh_v7_schema) ... ok
+test_held_cart_atomic_removal_reference (verify_v7.V7.test_held_cart_atomic_removal_reference) ... ok
+test_held_cart_has_no_stock_or_cash_effect (verify_v7.V7.test_held_cart_has_no_stock_or_cash_effect) ... ok
+test_inventory_count_post_reference (verify_v7.V7.test_inventory_count_post_reference) ... ok
+test_inventory_count_rejects_incomplete_reference (verify_v7.V7.test_inventory_count_rejects_incomplete_reference) ... ok
+test_inventory_count_rejects_stale_net_zero_reference (verify_v7.V7.test_inventory_count_rejects_stale_net_zero_reference) ... ok
+test_new_source_wiring (verify_v7.V7.test_new_source_wiring) ... ok
+test_reconciliation_actual_queries (verify_v7.V7.test_reconciliation_actual_queries) ... ok
+test_v6_to_v7_preserves_all_columns_and_rows (verify_v7.V7.test_v6_to_v7_preserves_all_columns_and_rows) ... /mnt/data/retail_v911/tools/verify_source.py:15: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7fed614f34c0>
+  for statement in MIGRATION: db.execute(statement)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/mnt/data/retail_v911/tools/verify_source.py:15: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7fed61311b70>
+  for statement in MIGRATION: db.execute(statement)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/mnt/data/retail_v911/tools/verify_source.py:15: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7fed61311030>
+  for statement in MIGRATION: db.execute(statement)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/mnt/data/retail_v911/tools/verify_source.py:15: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7fed61312e30>
+  for statement in MIGRATION: db.execute(statement)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/mnt/data/retail_v911/tools/verify_source.py:15: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7fed613132e0>
+  for statement in MIGRATION: db.execute(statement)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/mnt/data/retail_v911/tools/verify_source.py:15: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7fed61313100>
+  for statement in MIGRATION: db.execute(statement)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/mnt/data/retail_v911/tools/verify_source.py:15: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7fed61313010>
+  for statement in MIGRATION: db.execute(statement)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/mnt/data/retail_v911/tools/verify_source.py:15: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7fed613133d0>
+  for statement in MIGRATION: db.execute(statement)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+ok
+test_v7_backup_roundtrip_sql_reference (verify_v7.V7.test_v7_backup_roundtrip_sql_reference) ... ok
+test_actual_journal_report_balanced (verify_v8.V8.test_actual_journal_report_balanced) ... ok
+test_actual_profit_sql_batch_return (verify_v8.V8.test_actual_profit_sql_batch_return) ... ok
+test_actual_profit_sql_preexisting_rows (verify_v8.V8.test_actual_profit_sql_preexisting_rows) ... ok
+test_actual_sellable_query (verify_v8.V8.test_actual_sellable_query) ... ok
+test_batch_constraints_and_actual_fefo_sql (verify_v8.V8.test_batch_constraints_and_actual_fefo_sql) ... ok
+test_fresh_schema (verify_v8.V8.test_fresh_schema) ... ok
+test_integration_wiring (verify_v8.V8.test_integration_wiring) ... ok
+test_journal_invalid_amount_account_fk (verify_v8.V8.test_journal_invalid_amount_account_fk) ... ok
+test_journal_reject_duplicate_rolls_back (verify_v8.V8.test_journal_reject_duplicate_rolls_back) ... ok
+test_migration_all_old_rows_and_columns (verify_v8.V8.test_migration_all_old_rows_and_columns) ... /mnt/data/retail_v911/tools/verify_v8.py:19: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7fed613113f0>
+  self.assertEqual(d.execute(f'SELECT {",".join(cols)} FROM "{t}" ORDER BY rowid').fetchall(),rows,t)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/mnt/data/retail_v911/tools/verify_v8.py:19: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7fed613114e0>
+  self.assertEqual(d.execute(f'SELECT {",".join(cols)} FROM "{t}" ORDER BY rowid').fetchall(),rows,t)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/mnt/data/retail_v911/tools/verify_v8.py:19: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7fed61313100>
+  self.assertEqual(d.execute(f'SELECT {",".join(cols)} FROM "{t}" ORDER BY rowid').fetchall(),rows,t)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/mnt/data/retail_v911/tools/verify_v8.py:19: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7fed613132e0>
+  self.assertEqual(d.execute(f'SELECT {",".join(cols)} FROM "{t}" ORDER BY rowid').fetchall(),rows,t)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/mnt/data/retail_v911/tools/verify_v8.py:19: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7fed613133d0>
+  self.assertEqual(d.execute(f'SELECT {",".join(cols)} FROM "{t}" ORDER BY rowid').fetchall(),rows,t)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/mnt/data/retail_v911/tools/verify_v8.py:19: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7fed61312e30>
+  self.assertEqual(d.execute(f'SELECT {",".join(cols)} FROM "{t}" ORDER BY rowid').fetchall(),rows,t)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/mnt/data/retail_v911/tools/verify_v8.py:19: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7fed61311030>
+  self.assertEqual(d.execute(f'SELECT {",".join(cols)} FROM "{t}" ORDER BY rowid').fetchall(),rows,t)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/mnt/data/retail_v911/tools/verify_v8.py:19: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7fed61311b70>
+  self.assertEqual(d.execute(f'SELECT {",".join(cols)} FROM "{t}" ORDER BY rowid').fetchall(),rows,t)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/mnt/data/retail_v911/tools/verify_v8.py:19: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7fed613136a0>
+  self.assertEqual(d.execute(f'SELECT {",".join(cols)} FROM "{t}" ORDER BY rowid').fetchall(),rows,t)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+ok
+test_v8_backup_schema_roundtrip (verify_v8.V8.test_v8_backup_schema_roundtrip) ... ok
+test_activity_and_account_exact_sql (verify_v9.V9.test_activity_and_account_exact_sql) ... ok
+test_backup_table_roundtrip (verify_v9.V9.test_backup_table_roundtrip) ... ok
+test_credit_note_constraint_rollback (verify_v9.V9.test_credit_note_constraint_rollback) ... ok
+test_credit_note_reconciliation_actual_sql (verify_v9.V9.test_credit_note_reconciliation_actual_sql) ... ok
+test_credit_note_unique_and_quantity_limits (verify_v9.V9.test_credit_note_unique_and_quantity_limits) ... ok
+test_integration_source_and_analyzer_gate (verify_v9.V9.test_integration_source_and_analyzer_gate) ... ok
+test_preserve_v8_and_new_schema (verify_v9.V9.test_preserve_v8_and_new_schema) ... ok
+
+----------------------------------------------------------------------
+Ran 75 tests in 0.964s
+
+OK
