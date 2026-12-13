@@ -1,0 +1,3 @@
+# V9.1.0 — تكامل الواجهات المالية
+
+Actual source changes: WalletsScreen total/search/list; ExpensesScreen loaded total/search; CashboxScreen existing balance/in/out and error/retry/refresh; HomeScreen identity and trend from real report data; UsersScreen actual attributed totals; customer screen linked POS and collection; ReportsScreen modest period animation/styling. Financial amount computation, ledger, stock and receipts retained; only new permission/audit hooks in sale/credit. No new transfers, payments, currencies or unsupported buttons. Detail screens, full period filters and specialized report exports not redesigned in full. Widget/device evidence pending.

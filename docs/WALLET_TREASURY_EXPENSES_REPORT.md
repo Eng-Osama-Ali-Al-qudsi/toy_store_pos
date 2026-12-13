@@ -1,0 +1,3 @@
+# V9.1.0 — المحافظ والخزنة والمصروفات
+
+Wallet banner uses sum of loaded wallet balances (YER base), search filters list without changing total. Expense banner uses all loaded expense amounts, search description, no classification donut or period-specific totals newly added. Cashbox keeps existing all-time totals and adds refresh/error paths; manual cash operations remain through CashboxRepository. No cash/wallet transfer engine; no change to financial arithmetic. Wallet detail, deposit/withdraw dialogs and expense details retain prior layouts. Existing authorization preserved, no complete end-to-end proof.

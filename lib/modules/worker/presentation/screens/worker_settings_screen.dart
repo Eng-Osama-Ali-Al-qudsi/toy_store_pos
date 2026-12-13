@@ -1,3 +1,4 @@
+import '../../../../core/theme/retail_design.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../../../core/auth/session_manager.dart';
@@ -19,7 +20,7 @@ class WorkerSettingsScreen extends StatelessWidget {
       context: context,
       builder: (dialogContext) => ConfirmLogoutDialog(
         onConfirm: () async {
-          await SessionManager.instance.clearSession();
+          await SessionManager.instance.endSession();
           if (context.mounted) {
             Navigator.of(context).pushAndRemoveUntil(
               MaterialPageRoute(builder: (_) => const RoleSelectionScreen()),
@@ -40,57 +41,59 @@ class WorkerSettingsScreen extends StatelessWidget {
 
     return Scaffold(
       appBar: AppBar(title: Text(l10n.settings)),
-      body: ListView(
+      body: RetailList(
         padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + MediaQuery.of(context).padding.bottom),
         children: [
           _buildSectionTitle(context, l10n.appearance),
           Card(
-            child: Column(
-              children: [
-                RadioListTile<ThemeMode>(
-                  title: Text(l10n.lightMode),
-                  value: ThemeMode.light,
-                  groupValue: themeProvider.themeMode,
-                  onChanged: (value) => themeProvider.setThemeMode(value!),
-                  activeColor: colorScheme.primary,
-                ),
-                RadioListTile<ThemeMode>(
-                  title: Text(l10n.darkMode),
-                  value: ThemeMode.dark,
-                  groupValue: themeProvider.themeMode,
-                  onChanged: (value) => themeProvider.setThemeMode(value!),
-                  activeColor: colorScheme.primary,
-                ),
-                RadioListTile<ThemeMode>(
-                  title: Text(l10n.systemMode),
-                  value: ThemeMode.system,
-                  groupValue: themeProvider.themeMode,
-                  onChanged: (value) => themeProvider.setThemeMode(value!),
-                  activeColor: colorScheme.primary,
-                ),
-              ],
+            child: RadioGroup<ThemeMode>(
+              groupValue: themeProvider.themeMode,
+              onChanged: (value) {
+                  if (value != null) {
+                    themeProvider.setThemeMode(value);
+                  }
+                },
+              child: Column(
+                children: [
+                  RadioListTile<ThemeMode>(
+                    title: Text(l10n.lightMode),
+                    value: ThemeMode.light,
+                    activeColor: RetailDesign.readableOn(colorScheme.primary, colorScheme.surface),
+                  ),
+                  RadioListTile<ThemeMode>(
+                    title: Text(l10n.darkMode),
+                    value: ThemeMode.dark,
+                    activeColor: RetailDesign.readableOn(colorScheme.primary, colorScheme.surface),
+                  ),
+                  RadioListTile<ThemeMode>(
+                    title: Text(l10n.systemMode),
+                    value: ThemeMode.system,
+                    activeColor: RetailDesign.readableOn(colorScheme.primary, colorScheme.surface),
+                  ),
+                ],
+              ),
             ),
           ),
           const SizedBox(height: 16),
           _buildSectionTitle(context, l10n.language),
           Card(
-            child: Column(
-              children: [
-                RadioListTile<String>(
-                  title: Text(l10n.arabic),
-                  value: 'ar',
-                  groupValue: localeProvider.isArabic ? 'ar' : 'en',
-                  onChanged: (value) => localeProvider.setArabic(),
-                  activeColor: colorScheme.primary,
-                ),
-                RadioListTile<String>(
-                  title: Text(l10n.english),
-                  value: 'en',
-                  groupValue: localeProvider.isArabic ? 'ar' : 'en',
-                  onChanged: (value) => localeProvider.setEnglish(),
-                  activeColor: colorScheme.primary,
-                ),
-              ],
+            child: RadioGroup<String>(
+              groupValue: localeProvider.isArabic ? 'ar' : 'en',
+              onChanged: (value) { if (value == 'ar') { localeProvider.setArabic(); } else if (value == 'en') { localeProvider.setEnglish(); } },
+              child: Column(
+                children: [
+                  RadioListTile<String>(
+                    title: Text(l10n.arabic),
+                    value: 'ar',
+                    activeColor: RetailDesign.readableOn(colorScheme.primary, colorScheme.surface),
+                  ),
+                  RadioListTile<String>(
+                    title: Text(l10n.english),
+                    value: 'en',
+                    activeColor: RetailDesign.readableOn(colorScheme.primary, colorScheme.surface),
+                  ),
+                ],
+              ),
             ),
           ),
           const SizedBox(height: 16),

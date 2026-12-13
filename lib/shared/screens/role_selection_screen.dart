@@ -1,8 +1,10 @@
+import '../../core/theme/retail_design.dart';
+import '../../core/store/store_provider.dart';
+import '../../core/store/brand_logo.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../core/auth/auth_service.dart';
 import '../../core/localization/app_localizations.dart';
-import '../../modules/manager/data/models/user_model.dart';
 import '../../modules/manager/presentation/screens/manager_dashboard_screen.dart';
 import '../../modules/worker/presentation/screens/worker_dashboard_screen.dart';
 import 'change_password_screen.dart';
@@ -62,11 +64,13 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen>
 
   void _openSheet(String role) {
     setState(() => _activeSheet = role);
+    _animationController.duration=RetailDesign.motion(context);
     _animationController.forward();
   }
 
   void _closeSheet() {
     FocusScope.of(context).unfocus();
+    _animationController.reverseDuration=RetailDesign.motion(context);
     _animationController.reverse().then((_) {
       if (mounted) {
         setState(() {
@@ -173,7 +177,7 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen>
     final userController = role == 'admin' ? _adminUserController : _workerUserController;
     final passController = role == 'admin' ? _adminPassController : _workerPassController;
 
-    if (!formKey.currentState!.validate()) return;
+    if (_isLoading || !formKey.currentState!.validate()) return;
 
     setState(() => _isLoading = true);
 
@@ -183,6 +187,7 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen>
       final result = await _authService.login(
         userController.text.trim(),
         passController.text,
+        expectedRole: role == 'admin' ? 'manager' : 'worker',
       );
 
       if (!mounted) return;
@@ -357,36 +362,38 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen>
     required bool isDark,
   }) {
     return SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 24),
+      child: RetailWorkspace(child: SingleChildScrollView(
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
         child: Column(
           children: [
-            const SizedBox(height: 40),
+            const SizedBox(height: 24),
             Container(
               width: 80,
               height: 80,
               decoration: BoxDecoration(
-                color: const Color(0xFF2E7D32),
+                color: StoreProvider.current.primary,
                 borderRadius: BorderRadius.circular(24),
                 boxShadow: [
                   BoxShadow(
-                    color: const Color(0xFF2E7D32).withValues(alpha: 0.3),
+                    color: StoreProvider.current.primary.withValues(alpha: 0.3),
                     blurRadius: 20,
                     offset: const Offset(0, 10),
                   ),
                 ],
               ),
-              child: const Icon(Icons.toys, size: 40, color: Colors.white),
+              child: const BrandLogo(size: 56, color: Colors.white),
             ),
             const SizedBox(height: 20),
             Text(
-              _tr('بيت الطفل', 'Toy Store'),
+              StoreProvider.current.name,
+              textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 28,
                 fontWeight: FontWeight.w800,
                 color: textMain,
               ),
             ),
+            if(StoreProvider.current.description.isNotEmpty) Padding(padding:const EdgeInsets.symmetric(horizontal:16,vertical:8),child:Text(StoreProvider.current.description,textAlign:TextAlign.center,maxLines:3,overflow:TextOverflow.ellipsis,style:TextStyle(color:textSec))),
             const SizedBox(height: 8),
             Text(
               _tr('قم باختيار طريقة الدخول المناسبة', 'Choose your login type'),
@@ -396,7 +403,7 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen>
                 color: textSec,
               ),
             ),
-            const SizedBox(height: 50),
+            const SizedBox(height: 28),
             _buildOptionCard(
               surfaceColor: surfaceColor,
               textMain: textMain,
@@ -422,7 +429,7 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen>
             ),
           ],
         ),
-      ),
+      )),
     );
   }
 

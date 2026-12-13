@@ -1,9 +1,10 @@
+import '../store/store_provider.dart';
 class AppStrings {
   AppStrings._();
 
   // عام
-  static const String appName = 'بيت الطفل';
-  static const String appTitle = 'نظام إدارة محل ألعاب الأطفال';
+  static String get appName => StoreProvider.current.name;
+  static const String appTitle = 'نظام إدارة المتاجر';
   static const String yes = 'نعم';
   static const String no = 'لا';
   static const String save = 'حفظ';

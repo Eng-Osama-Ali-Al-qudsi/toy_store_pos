@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import '../../modules/manager/data/models/user_model.dart';
 import 'permission.dart';
 import 'permission_service.dart';
-import 'user_role.dart';
 
 class RouteGuard {
   RouteGuard._();
@@ -30,13 +29,13 @@ class RouteGuard {
       case ScreenType.manageCustomers:
       case ScreenType.viewAuditLogs:
       case ScreenType.manageBackup:
-        return user.role == UserRole.manager;
+        return user.isManager;
 
       case ScreenType.workerPOS:
       case ScreenType.workerProfile:
       case ScreenType.workerSettings:
       case ScreenType.workerMySales:
-        return user.role == UserRole.worker;
+        return user.isWorker;
 
       case ScreenType.products:
         return _permissionService.hasPermission(user, Permission.viewProducts);
@@ -54,8 +53,6 @@ class RouteGuard {
       case ScreenType.attendance:
         return _permissionService.hasPermission(user, Permission.viewAttendance);
 
-      default:
-        return true;
     }
   }
 

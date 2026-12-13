@@ -18,7 +18,7 @@ enum Permission {
   viewAllSales('view_all_sales', 'عرض كل المبيعات'),
   cancelSale('cancel_sale', 'إلغاء بيع'),
   returnSale('return_sale', 'إرجاع بيع'),
-  applyDiscount('apply_discount', 'تطبيق خصم'),
+  applyDiscount('apply_discount', 'تطبيق الخصم والضريبة'),
 
   // الفواتير
   viewInvoices('view_invoices', 'عرض الفواتير'),
@@ -49,6 +49,8 @@ enum Permission {
   // العملاء
   viewCustomers('view_customers', 'عرض العملاء'),
   manageCustomers('manage_customers', 'إدارة العملاء'),
+  createCreditSale('create_credit_sale', 'بيع آجل للعملاء'),
+  collectCustomerDebt('collect_customer_debt', 'تحصيل مديونية العملاء'),
 
   // التقارير
   viewReports('view_reports', 'عرض التقارير'),
@@ -96,6 +98,7 @@ class DefaultPermissions {
   // صلاحيات العامل الافتراضية
   static final Set<Permission> workerPermissions = {
     Permission.viewProducts,
+    Permission.createExpense, // preserve the existing worker expense workflow
     Permission.createSale,
     Permission.viewOwnSales,
     Permission.viewInvoices,

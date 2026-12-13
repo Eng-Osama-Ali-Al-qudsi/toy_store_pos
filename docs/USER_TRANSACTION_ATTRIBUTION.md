@@ -1,0 +1,3 @@
+# V9.1.0 — نسب العمليات
+
+Sales retains `sold_by` checked against actual current secure account and active user in SaleRepository.postSale. New credit and collection gates use current actor and common audit. UserRepository.activitySql groups net sales (gross billed minus linked returns) and counts by sold_by, plus correlated attendance totals; manager-only UI filters role/name. Host SQL tested two distinct actors without fan-out, 50,000 and 30,000 on fixture, 9 hours for first. Session UUID is attached only to writes calling RetailRepository.audit; there is no dedicated session_id foreign key on every legacy financial row. Unknown historical attribution not backfilled. No complete per-actor refund/expense/collection report or session revocation.

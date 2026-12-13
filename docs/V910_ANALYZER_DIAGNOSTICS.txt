@@ -1,0 +1,35 @@
+V9.1.0 operator transcript — exact 34 diagnostics (not V9.1.1 results)
+info - Use 'const' with the constructor to improve performance. Try adding the 'const' keyword to the constructor invocation - lib\app.dart:205:30 - prefer_const_constructors
+info - Use 'const' with the constructor to improve performance. Try adding the 'const' keyword to the constructor invocation - lib\app.dart:207:35 - prefer_const_constructors
+info - Use 'const' with the constructor to improve performance. Try adding the 'const' keyword to the constructor invocation - lib\app.dart:409:30 - prefer_const_constructors
+info - Use 'const' with the constructor to improve performance. Try adding the 'const' keyword to the constructor invocation - lib\app.dart:411:35 - prefer_const_constructors
+error - Undefined name 'onChanged'. Try correcting the name to one that is defined, or defining the name - lib\core\theme\appearance_picker.dart:58:320 - undefined_identifier
+error - Expected to find ')' - lib\core\theme\appearance_picker.dart:58:329 - expected_token
+error - Expected to find ']' - lib\core\theme\appearance_picker.dart:58:329 - expected_token
+error - Expected an identifier - lib\core\theme\appearance_picker.dart:60:7 - missing_identifier
+error - Expected to find ')' - lib\core\theme\appearance_picker.dart:60:7 - expected_token
+error - Expected to find ';' - lib\core\theme\appearance_picker.dart:60:9 - expected_token
+warning - Dead code. Try removing the code, or fixing the code before it so that it can be reached - lib\core\theme\appearance_picker.dart:60:10 - dead_code
+error - Expected an identifier - lib\core\theme\appearance_picker.dart:60:10 - missing_identifier
+error - Unexpected text ';'. Try removing the text - lib\core\theme\appearance_picker.dart:60:10 - unexpected_token
+warning - The label 'actions' isn't used. Try removing the label, or using it in either a 'break' or 'continue' statement - lib\core\theme\appearance_picker.dart:61:7 - unused_label
+error - Expected to find ';' - lib\core\theme\appearance_picker.dart:61:358 - expected_token
+error - Expected an identifier - lib\core\theme\appearance_picker.dart:61:359 - missing_identifier
+error - Expected to find ';' - lib\core\theme\appearance_picker.dart:61:359 - expected_token
+error - Unexpected text ';'. Try removing the text - lib\core\theme\appearance_picker.dart:61:359 - unexpected_token
+error - Expected an identifier - lib\core\theme\appearance_picker.dart:62:5 - missing_identifier
+error - Unexpected text ';'. Try removing the text - lib\core\theme\appearance_picker.dart:62:5 - unexpected_token
+info - Unnecessary empty statement. Try removing the empty statement or restructuring the code - lib\core\theme\appearance_picker.dart:62:6 - empty_statements
+error - Expected to find ';' - lib\modules\manager\presentation\screens\wallets_screen.dart:63:8 - expected_token
+error - Expected an identifier - lib\modules\manager\presentation\screens\wallets_screen.dart:63:9 - missing_identifier
+error - Expected to find ';' - lib\modules\manager\presentation\screens\wallets_screen.dart:63:9 - expected_token
+error - Unexpected text ';'. Try removing the text - lib\modules\manager\presentation\screens\wallets_screen.dart:63:9 - unexpected_token
+error - Expected an identifier - lib\modules\manager\presentation\screens\wallets_screen.dart:63:10 - missing_identifier
+error - Expected to find ';' - lib\modules\manager\presentation\screens\wallets_screen.dart:63:10 - expected_token
+error - Unexpected text ';'. Try removing the text - lib\modules\manager\presentation\screens\wallets_screen.dart:63:10 - unexpected_token
+error - Expected an identifier - lib\modules\manager\presentation\screens\wallets_screen.dart:63:11 - missing_identifier
+error - Expected to find ';' - lib\modules\manager\presentation\screens\wallets_screen.dart:63:11 - expected_token
+error - Unexpected text ';'. Try removing the text - lib\modules\manager\presentation\screens\wallets_screen.dart:63:11 - unexpected_token
+error - Expected an identifier - lib\modules\manager\presentation\screens\wallets_screen.dart:64:5 - missing_identifier
+error - Unexpected text ';'. Try removing the text - lib\modules\manager\presentation\screens\wallets_screen.dart:64:5 - unexpected_token
+info - Unnecessary empty statement. Try removing the empty statement or restructuring the code - lib\modules\manager\presentation\screens\wallets_screen.dart:64:6 - empty_statements

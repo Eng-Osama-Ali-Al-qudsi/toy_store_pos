@@ -13,16 +13,17 @@ class ConfirmLogoutDialog extends StatelessWidget {
 
     return AlertDialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      scrollable: true,
       title: Row(
         children: [
-          const Icon(Icons.logout, color: Color(0xFFF44336)),
+          Icon(Icons.logout, color: colorScheme.error),
           const SizedBox(width: 8),
-          Text(l10n.logout),
+          Flexible(child: Text(l10n.logout)),
         ],
       ),
       content: Text(
         l10n.confirmLogout,
-        style: TextStyle(fontSize: 16, color: colorScheme.onSurface),
+        style: Theme.of(context).textTheme.bodyLarge?.copyWith(color: colorScheme.onSurface),
       ),
       actions: [
         TextButton(
@@ -35,8 +36,8 @@ class ConfirmLogoutDialog extends StatelessWidget {
             onConfirm();
           },
           style: ElevatedButton.styleFrom(
-            backgroundColor: const Color(0xFFF44336),
-            foregroundColor: Colors.white,
+            backgroundColor: colorScheme.error,
+            foregroundColor: colorScheme.onError,
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
           ),
           child: Text(l10n.logout),

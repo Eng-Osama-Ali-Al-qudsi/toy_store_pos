@@ -1,3 +1,4 @@
+import '../../../../core/theme/retail_design.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../../core/localization/app_localizations.dart';
@@ -169,7 +170,9 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
           SystemNavigator.pop();
         }
       },
-      child: Scaffold(
+      child: RetailShell(
+        index: _currentIndex,
+        onSelected: _selectTab,
         body: IndexedStack(
           index: _currentIndex,
           children: List.generate(
@@ -177,38 +180,28 @@ class _ManagerDashboardScreenState extends State<ManagerDashboardScreen> {
             (index) => _screens[index] ?? const SizedBox.shrink(),
           ),
         ),
-        bottomNavigationBar: BottomNavigationBar(
-          currentIndex: _currentIndex,
-          onTap: _selectTab,
-          type: BottomNavigationBarType.fixed,
-          selectedItemColor: const Color(0xFF2E7D32),
-          unselectedItemColor: Colors.grey,
-          showUnselectedLabels: true,
-          selectedFontSize: 12,
-          unselectedFontSize: 12,
-          items: [
-            BottomNavigationBarItem(
+        destinations: [
+            NavigationDestination(
               icon: const Icon(Icons.dashboard_outlined),
-              activeIcon: const Icon(Icons.dashboard),
+              selectedIcon: const Icon(Icons.dashboard),
               label: l10n.home,
             ),
-            BottomNavigationBarItem(
+            NavigationDestination(
               icon: const Icon(Icons.shopping_cart_outlined),
-              activeIcon: const Icon(Icons.shopping_cart),
+              selectedIcon: const Icon(Icons.shopping_cart),
               label: l10n.sales,
             ),
-            BottomNavigationBarItem(
+            NavigationDestination(
               icon: const Icon(Icons.inventory_2_outlined),
-              activeIcon: const Icon(Icons.inventory_2),
+              selectedIcon: const Icon(Icons.inventory_2),
               label: l10n.products,
             ),
-            BottomNavigationBarItem(
+            NavigationDestination(
               icon: const Icon(Icons.more_horiz),
-              activeIcon: const Icon(Icons.more),
+              selectedIcon: const Icon(Icons.more),
               label: l10n.more,
             ),
-          ],
-        ),
+        ],
       ),
     );
   }

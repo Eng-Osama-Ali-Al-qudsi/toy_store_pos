@@ -1,3 +1,8 @@
+import '../../../../core/theme/retail_design.dart';
+import '../../../../features/retail/data/batch_repository.dart';
+import '../../../../features/retail/data/retail_repository.dart';
+import '../../../../features/retail/domain/retail_rules.dart';
+import '../../../../features/retail/presentation/retail_screens.dart';
 import 'package:flutter/material.dart';
 import '../../../../core/database/database_helper.dart';
 import '../../../../core/localization/app_localizations.dart';
@@ -7,7 +12,6 @@ import '../../data/models/supplier_model.dart';
 import '../../data/repositories/product_repository.dart';
 import '../../data/repositories/supplier_repository.dart';
 import '../../data/repositories/purchase_repository.dart';
-import '../../data/repositories/supplier_repository.dart' as sr;
 
 class PurchaseFormScreen extends StatefulWidget {
   final UserModel user;
@@ -26,7 +30,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
 
   List<SupplierModel> _suppliers = [];
   List<ProductModel> _products = [];
-  List<PurchaseItem> _items = [];
+  final List<PurchaseItem> _items = [];
 
   SupplierModel? _selectedSupplier;
   DateTime _purchaseDate = DateTime.now();
@@ -79,55 +83,22 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
     );
   }
 
-  void _showAddItemDialog(ProductModel product) {
-    final qtyController = TextEditingController(text: '1');
-    final priceController = TextEditingController(text: '${product.purchasePrice}');
-
-    showDialog(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(product.name),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: qtyController,
-              decoration: InputDecoration(labelText: _tr('الكمية', 'Quantity')),
-              keyboardType: TextInputType.number,
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: priceController,
-              decoration: InputDecoration(labelText: _tr('سعر الشراء للوحدة', 'Unit Cost')),
-              keyboardType: TextInputType.number,
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: Text(_tr('إلغاء', 'Cancel')),
-          ),
-          ElevatedButton(
-            onPressed: () {
-              final qty = int.tryParse(qtyController.text) ?? 0;
-              final price = double.tryParse(priceController.text) ?? 0;
-              if (qty > 0 && price > 0) {
-                setState(() {
-                  _items.add(PurchaseItem(
-                    product: product,
-                    quantity: qty,
-                    unitCost: price,
-                  ));
-                });
-                Navigator.pop(dialogContext);
-              }
-            },
-            child: Text(_tr('إضافة', 'Add')),
-          ),
-        ],
-      ),
-    );
+  Future<void> _showAddItemDialog(ProductModel product) async {
+    try {
+      final units=await RetailRepository().productUnits(product.id!);
+      final tracked=await BatchRepository().enabled(product.id!);
+      if(!mounted)return;
+      final options=[if(units.isEmpty)'الوحدة الأساسية',for(final u in units)'${u['id']} | ${u['name']}'];
+      await retailForm(context,product.name,{'الوحدة':options.first,'الكمية':'1','سعر الشراء لكل وحدة مخزون':'${product.purchasePrice}',if(tracked)'رقم الدفعة':'',if(tracked)'تاريخ الإنتاج (اختياري)':'',if(tracked)'انتهاء الصلاحية YYYY-MM-DD':''},(v)async{
+        var numerator=1,denominator=1;
+        if(units.isNotEmpty){final id=int.parse(v['الوحدة']!.split(' | ').first);final u=units.firstWhere((r)=>r['id']==id);numerator=u['numerator'] as int;denominator=u['denominator'] as int;}
+        final quantity=RetailRules.baseQuantity(v['الكمية']!,numerator,denominator);
+        final cost=RetailRules.scaled(v['سعر الشراء لكل وحدة مخزون']!,2)/100;
+        if(cost<=0)throw ArgumentError('التكلفة يجب أن تكون موجبة');
+        if(tracked){BatchRepository.validDate(v['انتهاء الصلاحية YYYY-MM-DD']!);if(v['رقم الدفعة']!.trim().isEmpty)throw ArgumentError('رقم الدفعة مطلوب');}
+        setState(()=>_items.add(PurchaseItem(product:product,quantity:quantity,unitCost:cost,lotNumber:v['رقم الدفعة'],producedOn:v['تاريخ الإنتاج (اختياري)'],expiresOn:v['انتهاء الصلاحية YYYY-MM-DD'])));
+      },choices:{'الوحدة':options});
+    }catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('$e')));}
   }
 
   void _removeItem(int index) {
@@ -153,6 +124,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
   }
 
   Future<void> _save() async {
+    if (_isSaving) return;
     if (_selectedSupplier == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(_tr('اختر المورد', 'Select supplier')), backgroundColor: const Color(0xFFF44336)),
@@ -193,6 +165,9 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
         'quantity': item.quantity,
         'unit_cost': item.unitCost,
         'total_cost': item.totalCost,
+        if(item.lotNumber!=null)'lot_number':item.lotNumber,
+        if(item.producedOn!=null)'produced_on':item.producedOn,
+        if(item.expiresOn!=null)'expires_on':item.expiresOn,
       }).toList();
 
       await _purchaseRepository.createPurchase(
@@ -229,7 +204,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
 
     return Scaffold(
       appBar: AppBar(title: Text(_tr('أمر شراء جديد', 'New Purchase Order'))),
-      body: SingleChildScrollView(
+      body: RetailFormScroll(
         padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + MediaQuery.of(context).padding.bottom),
         child: Form(
           key: _formKey,
@@ -362,7 +337,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
                       ),
                     ),
                   );
-                }).toList(),
+                }),
               const SizedBox(height: 16),
               // الإجمالي
               Container(
@@ -376,7 +351,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
                   children: [
                     Text(_tr('الإجمالي', 'Total'), style: TextStyle(fontWeight: FontWeight.bold, color: colorScheme.onSurface)),
                     Text(
-                      '${_totalAmount.toStringAsFixed(0)}',
+                      _totalAmount.toStringAsFixed(0),
                       style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: colorScheme.primary),
                     ),
                   ],
@@ -410,7 +385,8 @@ class PurchaseItem {
   final int quantity;
   final double unitCost;
 
-  PurchaseItem({required this.product, required this.quantity, required this.unitCost});
+  final String? lotNumber,producedOn,expiresOn;
+  PurchaseItem({required this.product, required this.quantity, required this.unitCost,this.lotNumber,this.producedOn,this.expiresOn});
 
   double get totalCost => quantity * unitCost;
 }

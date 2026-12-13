@@ -1,3 +1,4 @@
+import '../../../../core/theme/retail_design.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../../core/localization/app_localizations.dart';
@@ -152,40 +153,32 @@ class _WorkerDashboardScreenState extends State<WorkerDashboardScreen> {
           SystemNavigator.pop();
         }
       },
-      child: Scaffold(
+      child: RetailShell(
+        index: _currentIndex,
+        onSelected: _onTabTapped,
         body: IndexedStack(index: _currentIndex, children: _screens),
-        bottomNavigationBar: BottomNavigationBar(
-          currentIndex: _currentIndex,
-          onTap: _onTabTapped,
-          type: BottomNavigationBarType.fixed,
-          selectedItemColor: const Color(0xFF2196F3),
-          unselectedItemColor: Colors.grey,
-          showUnselectedLabels: true,
-          selectedFontSize: 12,
-          unselectedFontSize: 12,
-          items: [
-            BottomNavigationBarItem(
+        destinations: [
+            NavigationDestination(
               icon: const Icon(Icons.point_of_sale_outlined),
-              activeIcon: const Icon(Icons.point_of_sale),
+              selectedIcon: const Icon(Icons.point_of_sale),
               label: l10n.pointOfSale,
             ),
-            BottomNavigationBarItem(
+            NavigationDestination(
               icon: const Icon(Icons.receipt_long_outlined),
-              activeIcon: const Icon(Icons.receipt_long),
+              selectedIcon: const Icon(Icons.receipt_long),
               label: l10n.mySales,
             ),
-            BottomNavigationBarItem(
+            NavigationDestination(
               icon: const Icon(Icons.access_time_outlined),
-              activeIcon: const Icon(Icons.access_time),
+              selectedIcon: const Icon(Icons.access_time),
               label: l10n.attendance,
             ),
-            BottomNavigationBarItem(
+            NavigationDestination(
               icon: const Icon(Icons.more_horiz),
-              activeIcon: const Icon(Icons.more),
+              selectedIcon: const Icon(Icons.more),
               label: l10n.more,
             ),
-          ],
-        ),
+        ],
       ),
     );
   }

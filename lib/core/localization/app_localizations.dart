@@ -1,3 +1,4 @@
+import '../store/store_provider.dart';
 import 'package:flutter/material.dart';
 
 class AppLocalizations {
@@ -21,8 +22,8 @@ class AppLocalizations {
   String _tr(String ar, String en) => isArabic ? ar : en;
 
   // ===== عام =====
-  String get appName => _tr('بيت الطفل', 'Toy Store');
-  String get appTitle => _tr('نظام إدارة محل ألعاب الأطفال', 'Toy Store Management System');
+  String get appName => StoreProvider.current.name;
+  String get appTitle => _tr('نظام إدارة المتاجر', 'Retail Management System');
   String get yes => _tr('نعم', 'Yes');
   String get no => _tr('لا', 'No');
   String get save => _tr('حفظ', 'Save');

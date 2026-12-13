@@ -1,3 +1,4 @@
+import '../../../../core/theme/retail_design.dart';
 import 'package:flutter/material.dart';
 import '../../../../core/database/database_helper.dart';
 import '../../../../core/localization/app_localizations.dart';
@@ -20,6 +21,8 @@ class _WalletsScreenState extends State<WalletsScreen> {
 
   List<WalletModel> _wallets = [];
   bool _isLoading = true;
+  String _search = '';
+  String? _error;
 
   @override
   void initState() {
@@ -32,12 +35,21 @@ class _WalletsScreenState extends State<WalletsScreen> {
   }
 
   Future<void> _loadWallets() async {
+    if (!mounted) return;
     setState(() => _isLoading = true);
-    final wallets = await _walletRepository.getAllWallets();
-    setState(() {
-      _wallets = wallets;
-      _isLoading = false;
-    });
+    try {
+      final wallets = await _walletRepository.getAllWallets();
+      if (mounted) {
+        setState(() {
+          _wallets = wallets;
+          _error = null;
+        });
+      }
+    } catch (e) {
+      if (mounted) setState(() => _error = '$e');
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
   }
 
   void _showAddWalletDialog() {
@@ -56,7 +68,7 @@ class _WalletsScreenState extends State<WalletsScreen> {
           );
           await _walletRepository.addWallet(wallet);
           await _loadWallets();
-          if (mounted) Navigator.pop(context);
+          if (context.mounted) Navigator.pop(context);
         },
       ),
     );
@@ -122,6 +134,9 @@ class _WalletsScreenState extends State<WalletsScreen> {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
 
+    final filtered = _wallets
+        .where((w) => w.name.toLowerCase().contains(_search.toLowerCase()))
+        .toList();
     return Scaffold(
       appBar: AppBar(
         title: Text(_tr('المحافظ الإلكترونية', 'E-Wallets')),
@@ -133,22 +148,58 @@ class _WalletsScreenState extends State<WalletsScreen> {
         ],
       ),
       body: _isLoading
-          ? const Center(child: CircularProgressIndicator())
-          : _wallets.isEmpty
-          ? Center(
-        child: Text(
-          _tr('لا توجد محافظ', 'No wallets available'),
-          style: TextStyle(color: colorScheme.onSurfaceVariant),
-        ),
-      )
-          : ListView.builder(
-        padding: EdgeInsets.fromLTRB(12, 12, 12, 12 + MediaQuery.of(context).padding.bottom),
-        itemCount: _wallets.length,
-        itemBuilder: (context, index) {
-          final wallet = _wallets[index];
-          return _buildWalletCard(context, wallet);
-        },
-      ),
+          ? const RetailStatus.loading()
+          : _error != null
+              ? RetailStatus.error(message: _error)
+              : _wallets.isEmpty
+                  ? Center(
+                      child: Text(
+                        _tr('لا توجد محافظ', 'No wallets available'),
+                        style: TextStyle(color: colorScheme.onSurfaceVariant),
+                      ),
+                    )
+                  : ListView.builder(
+                      padding: EdgeInsets.fromLTRB(
+                        12, 12, 12, 12 + MediaQuery.of(context).padding.bottom,
+                      ),
+                      itemCount: filtered.length + 1,
+                      itemBuilder: (context, index) {
+                        if (index == 0) {
+                          return Column(
+                            children: [
+                              Padding(
+                                padding: const EdgeInsets.all(12),
+                                child: RetailMetricBanner(
+                                  label: _tr('إجمالي أرصدة المحافظ (YER)',
+                                      'Total wallet balances (YER)'),
+                                  value: _wallets
+                                      .fold<double>(0, (n, w) => n + w.currentBalance)
+                                      .toStringAsFixed(2),
+                                  icon: Icons.account_balance_wallet_outlined,
+                                ),
+                              ),
+                              Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 12),
+                                child: TextFormField(
+                                  initialValue: _search,
+                                  onChanged: (v) => setState(() => _search = v),
+                                  decoration: InputDecoration(
+                                    prefixIcon: const Icon(Icons.search),
+                                    labelText: _tr('بحث في المحافظ', 'Search wallets'),
+                                  ),
+                                ),
+                              ),
+                              if (filtered.isEmpty)
+                                Padding(
+                                  padding: const EdgeInsets.all(12),
+                                  child: Text(_tr('لا توجد نتائج', 'No matching results')),
+                                ),
+                            ],
+                          );
+                        }
+                        return _buildWalletCard(context, filtered[index - 1]);
+                      },
+                    ),
     );
   }
 

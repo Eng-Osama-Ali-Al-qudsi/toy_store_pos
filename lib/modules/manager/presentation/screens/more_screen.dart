@@ -1,3 +1,7 @@
+import '../../../../core/theme/retail_design.dart';
+import 'package:provider/provider.dart';
+import '../../../../core/store/store_provider.dart';
+import '../../../../features/retail/presentation/customer_screen.dart';
 import 'package:flutter/material.dart';
 import '../../../../core/localization/app_localizations.dart';
 import '../../data/models/user_model.dart';
@@ -22,34 +26,36 @@ class MoreScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final order=context.watch<StoreProvider>().profile.visibleMenu;
+    final items=<String,Widget>{
+      'purchases':_buildMenuItem(context, icon: Icons.local_shipping, title: _tr(context, 'المشتريات', 'Purchases'), screen: PurchasesScreen(user: user)),
+      'suppliers':_buildMenuItem(context, icon: Icons.store, title: _tr(context, 'الموردين', 'Suppliers'), screen: SuppliersScreen(user: user)),
+      'customers':_buildMenuItem(context, icon: Icons.person_outline, title: _tr(context, 'العملاء', 'Customers'), screen: RetailCustomersScreen(user:user)),
+      'expenses':_buildMenuItem(context, icon: Icons.money_off, title: _tr(context, 'المصروفات', 'Expenses'), screen: ExpensesScreen(user: user)),
+      'cashbox':_buildMenuItem(context, icon: Icons.savings, title: _tr(context, 'الخزنة', 'Cashbox'), screen: CashboxScreen(user: user)),
+      'wallets':_buildMenuItem(context, icon: Icons.wallet, title: _tr(context, 'المحافظ', 'Wallets'), screen: WalletsScreen(user: user)),
+      'employees':_buildMenuItem(context, icon: Icons.people, title: _tr(context, 'الموظفون', 'Employees'), screen: UsersScreen(user: user)),
+      'reports':_buildMenuItem(context, icon: Icons.bar_chart, title: _tr(context, 'التقارير', 'Reports'), screen: ReportsScreen(user: user)),
+      'attendance':_buildMenuItem(context, icon: Icons.access_time, title: _tr(context, 'الحضور', 'Attendance'), screen: AttendanceScreen(user: user)),
+      'settings':_buildMenuItem(context, icon: Icons.settings, title: _tr(context, 'الإعدادات', 'Settings'), screen: SettingsScreen(user: user)),
+    };
     return Scaffold(
       appBar: AppBar(title: Text(_tr(context, 'المزيد', 'More'))),
-      body: ListView(
+      body: RetailWorkspace(child: ListView(
         padding: EdgeInsets.fromLTRB(
           16,
           16,
           16,
           16 + MediaQuery.of(context).padding.bottom,
         ),
-        children: [
-          _buildMenuItem(context, icon: Icons.local_shipping, color: const Color(0xFF2E7D32), title: _tr(context, 'المشتريات', 'Purchases'), screen: PurchasesScreen(user: user)),
-          _buildMenuItem(context, icon: Icons.store, color: const Color(0xFF00695C), title: _tr(context, 'الموردين', 'Suppliers'), screen: SuppliersScreen(user: user)),
-          _buildMenuItem(context, icon: Icons.money_off, color: const Color(0xFFF44336), title: _tr(context, 'المصروفات', 'Expenses'), screen: ExpensesScreen(user: user)),
-          _buildMenuItem(context, icon: Icons.savings, color: const Color(0xFFFF9800), title: _tr(context, 'الخزنة', 'Cashbox'), screen: CashboxScreen(user: user)),
-          _buildMenuItem(context, icon: Icons.wallet, color: const Color(0xFF9C27B0), title: _tr(context, 'المحافظ', 'Wallets'), screen: WalletsScreen(user: user)),
-          _buildMenuItem(context, icon: Icons.people, color: const Color(0xFF009688), title: _tr(context, 'الموظفون', 'Employees'), screen: UsersScreen(user: user)),
-          _buildMenuItem(context, icon: Icons.bar_chart, color: const Color(0xFF3F51B5), title: _tr(context, 'التقارير', 'Reports'), screen: ReportsScreen(user: user)),
-          _buildMenuItem(context, icon: Icons.access_time, color: const Color(0xFF795548), title: _tr(context, 'الحضور', 'Attendance'), screen: AttendanceScreen(user: user)),
-          _buildMenuItem(context, icon: Icons.settings, color: const Color(0xFF607D8B), title: _tr(context, 'الإعدادات', 'Settings'), screen: SettingsScreen(user: user)),
-        ],
-      ),
+        children: [for(final key in order) items[key]!],
+      )),
     );
   }
 
   Widget _buildMenuItem(
       BuildContext context, {
         required IconData icon,
-        required Color color,
         required String title,
         required Widget screen,
       }) {
@@ -61,10 +67,10 @@ class MoreScreen extends StatelessWidget {
           width: 45,
           height: 45,
           decoration: BoxDecoration(
-            color: color.withValues(alpha: 0.1),
-            borderRadius: BorderRadius.circular(10),
+            color: colorScheme.primary.withValues(alpha: 0.08),
+            borderRadius: BorderRadius.circular(12),
           ),
-          child: Icon(icon, color: color),
+          child: Icon(icon, color: colorScheme.primary),
         ),
         title: Text(
           title,

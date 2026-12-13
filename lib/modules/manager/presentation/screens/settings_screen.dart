@@ -1,3 +1,9 @@
+import '../../../../core/theme/retail_design.dart';
+import 'display_preferences_screen.dart';
+import '../../../../features/retail/presentation/retail_screens.dart';
+import 'store_identity_screen.dart';
+import '../../../../core/store/store_provider.dart';
+import '../../../../core/store/store_profile.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../../../core/auth/session_manager.dart';
@@ -36,6 +42,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Future<void> _loadSettings() async {
     final settings = await _settingsRepository.getAllSettings();
+    if (!mounted) return;
     _storeNameController.text = settings['store_name'] ?? '';
     _storePhoneController.text = settings['store_phone'] ?? '';
     _storeAddressController.text = settings['store_address'] ?? '';
@@ -44,9 +51,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Future<void> _saveStoreSettings() async {
-    await _settingsRepository.setSetting('store_name', _storeNameController.text);
-    await _settingsRepository.setSetting('store_phone', _storePhoneController.text);
-    await _settingsRepository.setSetting('store_address', _storeAddressController.text);
+    try {
+      final provider = context.read<StoreProvider>();
+      if (_storeNameController.text.trim().isEmpty) throw ArgumentError('اسم المتجر مطلوب');
+      await provider.save(StoreProfile.fromSettings({...provider.profile.toSettings(),
+        'store_name': _storeNameController.text, 'store_phone': _storePhoneController.text,
+        'store_address': _storeAddressController.text}));
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذر الحفظ: $e')));
+      return;
+    }
 
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -56,7 +70,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Future<void> _togglePriceOverride(bool value) async {
-    await _settingsRepository.setSetting('allow_price_override', value.toString());
+    try { await _settingsRepository.setSetting('allow_price_override', value.toString()); }
+    catch (e) {if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذر الحفظ: $e'))); return;}
+    if (!mounted) return;
     setState(() => _allowPriceOverride = value);
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -70,7 +86,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       context: context,
       builder: (dialogContext) => ConfirmLogoutDialog(
         onConfirm: () async {
-          await SessionManager.instance.clearSession();
+          await SessionManager.instance.endSession();
           if (mounted) {
             Navigator.of(context).pushAndRemoveUntil(
               MaterialPageRoute(builder: (_) => const RoleSelectionScreen()),
@@ -100,40 +116,51 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return Scaffold(
       appBar: AppBar(title: Text(l10n.settings)),
       body: SafeArea(
-        child: ListView(
+        child: RetailList(
           padding: EdgeInsets.fromLTRB(16, 16, 16, 120 + MediaQuery.of(context).padding.bottom),
           children: [
+            Card(child: Column(children: [
+              ListTile(leading: const Icon(Icons.palette_outlined), title: const RetailLabel('هوية المتجر والنشاط', 'Store identity and activity'), trailing: const Icon(Icons.chevron_right), onTap: () async {
+                await Navigator.push(context, MaterialPageRoute(builder: (_) => const StoreIdentityScreen()));
+                if (mounted) await _loadSettings();
+              }),
+              ListTile(leading: const Icon(Icons.dashboard_customize_outlined), title: const RetailLabel('تخصيص العرض والتنقل', 'Display and navigation'), onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const DisplayPreferencesScreen()))),
+              ListTile(leading: const Icon(Icons.category_outlined), title: const RetailLabel('إدارة التصنيفات', 'Categories'), trailing: const Icon(Icons.chevron_right), onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const StoreCategoriesScreen()))),
+            ])),
+            ListTile(leading: const Icon(Icons.tune), title: const RetailLabel('مركز المحركات التجارية', 'Retail operations'), onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const RetailCenterScreen()))),
             // ===== قسم المظهر =====
             _buildSectionHeader(context, l10n.appearance),
             Card(
               margin: const EdgeInsets.only(bottom: 16),
-              child: Column(
-                children: [
-                  RadioListTile<ThemeMode>(
-                    title: Text(l10n.lightMode),
-                    value: ThemeMode.light,
-                    groupValue: themeProvider.themeMode,
-                    onChanged: (value) => themeProvider.setThemeMode(value!),
-                    activeColor: colorScheme.primary,
-                    dense: true,
-                  ),
-                  RadioListTile<ThemeMode>(
-                    title: Text(l10n.darkMode),
-                    value: ThemeMode.dark,
-                    groupValue: themeProvider.themeMode,
-                    onChanged: (value) => themeProvider.setThemeMode(value!),
-                    activeColor: colorScheme.primary,
-                    dense: true,
-                  ),
-                  RadioListTile<ThemeMode>(
-                    title: Text(l10n.systemMode),
-                    value: ThemeMode.system,
-                    groupValue: themeProvider.themeMode,
-                    onChanged: (value) => themeProvider.setThemeMode(value!),
-                    activeColor: colorScheme.primary,
-                    dense: true,
-                  ),
-                ],
+              child: RadioGroup<ThemeMode>(
+                groupValue: themeProvider.themeMode,
+                onChanged: (value) {
+                  if (value != null) {
+                    themeProvider.setThemeMode(value);
+                  }
+                },
+                child: Column(
+                  children: [
+                    RadioListTile<ThemeMode>(
+                      title: Text(l10n.lightMode),
+                      value: ThemeMode.light,
+                      activeColor: RetailDesign.readableOn(colorScheme.primary, colorScheme.surface),
+                      dense: true,
+                    ),
+                    RadioListTile<ThemeMode>(
+                      title: Text(l10n.darkMode),
+                      value: ThemeMode.dark,
+                      activeColor: RetailDesign.readableOn(colorScheme.primary, colorScheme.surface),
+                      dense: true,
+                    ),
+                    RadioListTile<ThemeMode>(
+                      title: Text(l10n.systemMode),
+                      value: ThemeMode.system,
+                      activeColor: RetailDesign.readableOn(colorScheme.primary, colorScheme.surface),
+                      dense: true,
+                    ),
+                  ],
+                ),
               ),
             ),
 
@@ -141,25 +168,25 @@ class _SettingsScreenState extends State<SettingsScreen> {
             _buildSectionHeader(context, l10n.language),
             Card(
               margin: const EdgeInsets.only(bottom: 16),
-              child: Column(
-                children: [
-                  RadioListTile<String>(
-                    title: Text(l10n.arabic),
-                    value: 'ar',
-                    groupValue: localeProvider.isArabic ? 'ar' : 'en',
-                    onChanged: (value) => localeProvider.setArabic(),
-                    activeColor: colorScheme.primary,
-                    dense: true,
-                  ),
-                  RadioListTile<String>(
-                    title: Text(l10n.english),
-                    value: 'en',
-                    groupValue: localeProvider.isArabic ? 'ar' : 'en',
-                    onChanged: (value) => localeProvider.setEnglish(),
-                    activeColor: colorScheme.primary,
-                    dense: true,
-                  ),
-                ],
+              child: RadioGroup<String>(
+                groupValue: localeProvider.isArabic ? 'ar' : 'en',
+                onChanged: (value) { if (value == 'ar') { localeProvider.setArabic(); } else if (value == 'en') { localeProvider.setEnglish(); } },
+                child: Column(
+                  children: [
+                    RadioListTile<String>(
+                      title: Text(l10n.arabic),
+                      value: 'ar',
+                      activeColor: RetailDesign.readableOn(colorScheme.primary, colorScheme.surface),
+                      dense: true,
+                    ),
+                    RadioListTile<String>(
+                      title: Text(l10n.english),
+                      value: 'en',
+                      activeColor: RetailDesign.readableOn(colorScheme.primary, colorScheme.surface),
+                      dense: true,
+                    ),
+                  ],
+                ),
               ),
             ),
 
@@ -228,7 +255,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 subtitle: Text(l10n.allowPriceOverrideSubtitle),
                 value: _allowPriceOverride,
                 onChanged: _togglePriceOverride,
-                activeColor: colorScheme.primary,
+                activeThumbColor: colorScheme.primary,
               ),
             ),
 

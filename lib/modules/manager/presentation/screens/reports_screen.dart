@@ -1,3 +1,5 @@
+import '../../../../core/theme/retail_design.dart';
+import '../../../../core/store/store_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:pdf/pdf.dart';
@@ -47,9 +49,6 @@ class _ReportsScreenState extends State<ReportsScreen> {
     return (value as num?)?.toDouble() ?? 0;
   }
 
-  int _asInt(dynamic value) {
-    return (value as num?)?.toInt() ?? 0;
-  }
 
   String _number(dynamic value) {
     final amount = _asDouble(value);
@@ -315,7 +314,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
           const SizedBox(width: 4),
         ],
       ),
-      body: _buildBody(context),
+      body: RetailWorkspace(child: _buildBody(context)),
     );
   }
 
@@ -745,7 +744,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
       },
       borderRadius: BorderRadius.circular(999),
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 140),
+        duration: RetailDesign.motion(context),
         padding: const EdgeInsets.symmetric(
           horizontal: 13,
           vertical: 8,
@@ -1134,13 +1133,13 @@ class _ReportsScreenState extends State<ReportsScreen> {
             isMoney: false,
           ),
           _ReportMetric(
-            label: _tr('مبيعات نقدية', 'Cash Sales'),
+            label: _tr('مقبوضات فواتير الفترة - نقد', 'Invoice cohort cash receipts'),
             value: sales['cash_total'],
             icon: Icons.payments_outlined,
             isMoney: true,
           ),
           _ReportMetric(
-            label: _tr('مبيعات محافظ', 'Wallet Sales'),
+            label: _tr('مقبوضات فواتير الفترة - محافظ', 'Invoice cohort wallet receipts'),
             value: sales['wallet_total'],
             icon: Icons.wallet_outlined,
             isMoney: true,
@@ -1258,6 +1257,18 @@ class _ReportsScreenState extends State<ReportsScreen> {
         break;
     }
 
+    if (_reportType == 'sales' || _reportType == 'comprehensive') {
+      for (final row in (sales['credit_balances'] as List? ?? const [])) {
+        final currency = row['currency'];
+        metrics.addAll([
+          _ReportMetric(label: '${_tr('الدين الحالي (V7)', 'Current V7 debt')} — $currency', value: (row['outstanding_minor'] as num)/100, icon: Icons.pending_actions, isMoney: false),
+          _ReportMetric(label: '${_tr('المتأخر الحالي (V7)', 'Current V7 overdue')} — $currency', value: (row['overdue_minor'] as num)/100, icon: Icons.schedule, isMoney: false),
+        ]);
+      }
+      for (final row in (sales['credit_receipts'] as List? ?? const [])) {
+        metrics.add(_ReportMetric(label: '${_tr('سندات قبض الفترة قبل المرتجعات', 'Period receipts before refunds')} — ${row['currency']}', value: (row['amount_minor'] as num)/100, icon: Icons.receipt_long, isMoney: false));
+      }
+    }
     return LayoutBuilder(
       builder: (context, constraints) {
         final columns = constraints.maxWidth >= 720 ? 3 : 2;
@@ -1303,7 +1314,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
         ),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.025),
+            color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.04),
             blurRadius: 12,
             offset: const Offset(0, 4),
           ),
@@ -1417,8 +1428,8 @@ class _ReportsScreenState extends State<ReportsScreen> {
                 mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                 children: [
                   pw.Text(
-                    _tr('بيت الطفل', 'Toy Store'),
-                    style: pw.TextStyle(
+                    StoreProvider.current.name,
+                    style: const pw.TextStyle(
                       fontSize: 22,
                       fontWeight: pw.FontWeight.bold,
                       color: PdfColors.white,
@@ -1426,7 +1437,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                   ),
                   pw.Text(
                     _getReportTypeLabel(),
-                    style: pw.TextStyle(
+                    style: const pw.TextStyle(
                       fontSize: 16,
                       color: PdfColors.white,
                     ),
@@ -1440,25 +1451,25 @@ class _ReportsScreenState extends State<ReportsScreen> {
                   '${range.start.day}/${range.start.month}/${range.start.year}  '
                   '${_tr('إلى', 'To')}: '
                   '${range.end.day}/${range.end.month}/${range.end.year}',
-              style: pw.TextStyle(fontSize: 12),
+              style: const pw.TextStyle(fontSize: 12),
             ),
             pw.Text(
               '${_tr('تاريخ الإنشاء', 'Generated')}: '
                   '${DateTime.now().day}/${DateTime.now().month}/${DateTime.now().year} '
                   '${DateTime.now().hour}:${DateTime.now().minute}',
-              style: pw.TextStyle(fontSize: 12),
+              style: const pw.TextStyle(fontSize: 12),
             ),
             pw.Divider(),
             pw.SizedBox(height: 16),
             pw.Text(
               _tr('الملخص المالي', 'Financial Summary'),
-              style: pw.TextStyle(
+              style: const pw.TextStyle(
                 fontSize: 18,
                 fontWeight: pw.FontWeight.bold,
               ),
             ),
             pw.SizedBox(height: 8),
-            pw.Table.fromTextArray(
+            pw.TableHelper.fromTextArray(
               headers: [
                 _tr('البند', 'Item'),
                 _tr('القيمة', 'Value'),
@@ -1493,12 +1504,12 @@ class _ReportsScreenState extends State<ReportsScreen> {
                   '${inventory['inventory_value'] ?? 0}',
                 ],
               ],
-              headerStyle: pw.TextStyle(
+              headerStyle: const pw.TextStyle(
                 fontSize: 12,
                 fontWeight: pw.FontWeight.bold,
                 color: PdfColors.white,
               ),
-              cellStyle: pw.TextStyle(fontSize: 11),
+              cellStyle: const pw.TextStyle(fontSize: 11),
               headerDecoration:
               const pw.BoxDecoration(color: PdfColors.green700),
               cellAlignment: pw.Alignment.centerRight,
@@ -1508,7 +1519,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
             pw.Center(
               child: pw.Text(
                 _tr('نهاية التقرير', 'End of Report'),
-                style: pw.TextStyle(
+                style: const pw.TextStyle(
                   fontSize: 10,
                   color: PdfColors.grey,
                 ),
@@ -1520,7 +1531,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
             child: pw.Text(
               '${_tr('صفحة', 'Page')} '
                   '${context.pageNumber}/${context.pagesCount}',
-              style: pw.TextStyle(
+              style: const pw.TextStyle(
                 fontSize: 9,
                 color: PdfColors.grey,
               ),

@@ -1,3 +1,4 @@
+import '../../../../core/theme/retail_design.dart';
 import 'package:flutter/material.dart';
 import '../../../../core/database/database_helper.dart';
 import '../../../../core/localization/app_localizations.dart';
@@ -15,7 +16,6 @@ class WorkerSyncScreen extends StatefulWidget {
 class _WorkerSyncScreenState extends State<WorkerSyncScreen> {
   final DatabaseHelper _dbHelper = DatabaseHelper.instance;
   bool _isSyncing = false;
-  String _syncStatus = ''; // ✅ لا نستخدم _tr هنا
   int _pendingRecords = 0;
 
   @override
@@ -73,8 +73,9 @@ class _WorkerSyncScreenState extends State<WorkerSyncScreen> {
 
     return Scaffold(
       appBar: AppBar(title: Text(isArabic ? 'المزامنة' : 'Sync')),
-      body: Center(
+      body: RetailFormScroll(
         child: Column(
+          mainAxisSize: MainAxisSize.min,
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Icon(

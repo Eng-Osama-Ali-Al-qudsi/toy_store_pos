@@ -1,3 +1,4 @@
+import '../../../../core/theme/retail_design.dart';
 import 'package:flutter/material.dart';
 import '../../../../core/database/database_helper.dart';
 import '../../../../core/localization/app_localizations.dart';
@@ -98,7 +99,7 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
         ],
       ),
       body: _isLoading
-          ? const Center(child: CircularProgressIndicator())
+          ? const RetailStatus.loading()
           : Column(
         children: [
           // بحث
@@ -211,7 +212,7 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
           ),
           const SizedBox(height: 6),
           Text(
-            '${value.toStringAsFixed(0)}',
+            value.toStringAsFixed(0),
             style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: color),
           ),
         ],

@@ -1,3 +1,4 @@
+import '../../../../core/theme/retail_design.dart';
 import 'package:flutter/material.dart';
 import '../../../../core/database/database_helper.dart';
 import '../../../../core/localization/app_localizations.dart';
@@ -112,7 +113,7 @@ class _SupplierFormScreenState extends State<SupplierFormScreen> {
       appBar: AppBar(
         title: Text(isEdit ? _tr('تعديل مورد', 'Edit Supplier') : _tr('إضافة مورد', 'Add Supplier')),
       ),
-      body: SingleChildScrollView(
+      body: RetailFormScroll(
         padding: EdgeInsets.fromLTRB(
           16,
           16,

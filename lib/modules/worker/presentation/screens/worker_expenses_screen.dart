@@ -1,3 +1,4 @@
+import '../../../../core/theme/retail_design.dart';
 import 'package:flutter/material.dart';
 import '../../../../core/database/database_helper.dart';
 import '../../../../core/localization/app_localizations.dart';
@@ -35,9 +36,11 @@ class _WorkerExpensesScreenState extends State<WorkerExpensesScreen> {
   }
 
   Future<void> _loadData() async {
+    if (!mounted) return;
     setState(() => _isLoading = true);
     final expenses = await _expenseRepository.getExpensesByUser(widget.user.id!);
     final wallets = await _walletRepository.getAllWallets();
+    if (!mounted) return;
     setState(() {
       _myExpenses = expenses;
       _wallets = wallets;
@@ -75,8 +78,10 @@ class _WorkerExpensesScreenState extends State<WorkerExpensesScreen> {
           await _expenseRepository.addExpense(expense);
           await _loadData();
           if (mounted) {
+            if (!context.mounted) return;
+            final messenger = ScaffoldMessenger.of(context);
             Navigator.pop(context);
-            ScaffoldMessenger.of(context).showSnackBar(
+            messenger.showSnackBar(
               SnackBar(
                 content: Text(_tr('تم تسجيل المصروف', 'Expense recorded')),
                 backgroundColor: const Color(0xFF4CAF50),
@@ -89,7 +94,6 @@ class _WorkerExpensesScreenState extends State<WorkerExpensesScreen> {
   }
 
   void _showExpenseDetails(ExpenseModel expense) {
-    final colorScheme = Theme.of(context).colorScheme;
     final isCash = expense.paymentMethod == 'cash';
     final walletName = isCash ? '' : _getWalletName(expense.walletId);
 
@@ -160,7 +164,7 @@ class _WorkerExpensesScreenState extends State<WorkerExpensesScreen> {
         ],
       ),
       body: _isLoading
-          ? const Center(child: CircularProgressIndicator())
+          ? const RetailStatus.loading()
           : _myExpenses.isEmpty
           ? Center(
         child: Column(
@@ -242,7 +246,7 @@ class _WorkerExpensesScreenState extends State<WorkerExpensesScreen> {
 
 class _ExpenseDialog extends StatefulWidget {
   final List<WalletModel> wallets;
-  final Function(String description, double amount, String paymentMethod, int? walletId) onSave;
+  final Future<void> Function(String description, double amount, String paymentMethod, int? walletId) onSave;
 
   const _ExpenseDialog({required this.wallets, required this.onSave});
 
@@ -255,6 +259,7 @@ class _ExpenseDialogState extends State<_ExpenseDialog> {
   final _descriptionController = TextEditingController();
   final _amountController = TextEditingController();
 
+  bool _saving=false;
   String _paymentMethod = 'cash';
   int? _selectedWalletId;
 
@@ -269,7 +274,8 @@ class _ExpenseDialogState extends State<_ExpenseDialog> {
     super.dispose();
   }
 
-  void _save() {
+  Future<void> _save() async {
+    if(_saving)return;
     if (_formKey.currentState!.validate()) {
       if (_paymentMethod == 'wallet' && _selectedWalletId == null) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -280,12 +286,13 @@ class _ExpenseDialogState extends State<_ExpenseDialog> {
         );
         return;
       }
-      widget.onSave(
+      setState(()=>_saving=true);
+      try { await widget.onSave(
         _descriptionController.text,
         double.tryParse(_amountController.text) ?? 0,
         _paymentMethod,
         _selectedWalletId,
-      );
+      ); } catch(e) { if(mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('تعذر تسجيل المصروف: $e'))); } finally {if(mounted)setState(()=>_saving=false);}
     }
   }
 
@@ -361,7 +368,7 @@ class _ExpenseDialogState extends State<_ExpenseDialog> {
           child: Text(_tr('إلغاء', 'Cancel')),
         ),
         ElevatedButton(
-          onPressed: _save,
+          onPressed: _saving?null:_save,
           child: Text(_tr('حفظ', 'Save')),
         ),
       ],
